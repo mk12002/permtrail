@@ -1,8 +1,6 @@
 name: "Permtrail RBAC attack-path gate"
-description: >-
-  Fail a pull request that introduces a new privilege-escalation path to
-  cluster-admin, the node, or cluster secrets. Offline and deterministic:
-  Permtrail reads manifests only, never a live cluster.
+# The GitHub Marketplace requires fewer than 125 characters here.
+description: "Fail a pull request that opens a new Kubernetes RBAC path to cluster-admin, a node or cluster secrets. Offline."
 author: "Permtrail contributors"
 branding:
   icon: "shield"
