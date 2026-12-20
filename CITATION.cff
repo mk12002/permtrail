@@ -16,10 +16,16 @@ authors:
     orcid: "https://orcid.org/0009-0001-6632-4193"
 repository-code: "https://github.com/mk12002/permtrail"
 url: "https://mk12002.github.io/permtrail/"
+repository-artifact: "https://pypi.org/project/permtrail/"
 license: Apache-2.0
 # Concept DOI: always resolves to the latest version.
 doi: "10.5281/zenodo.25443911"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25443912"
+    description: "Version 0.1.0"
 version: "0.1.0"
+date-released: "2026-12-20"
 keywords:
   - kubernetes
   - rbac

@@ -1,0 +1,155 @@
+# The worked example from the README.
+#
+# Four steps, four different edge types, from a CI ServiceAccount that can only
+# create pods in its own namespace, to cluster-admin:
+#
+#   app/ci-runner  --CAN_CREATE-->  app/debugger
+#                  --CAN_EXEC   -->  Deployment core/controller
+#                  --RUNS_AS    -->  core/controller-sa
+#                  --CAN_BIND   -->  cluster-admin
+#
+# Every grant below is individually defensible. None of them is the problem.
+# The composition is the problem, and no per-resource linter can see it.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: app
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: core
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ci-runner
+  namespace: app
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: debugger
+  namespace: app
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: controller-sa
+  namespace: core
+---
+# Step 1. "The build pipeline needs to run test pods in its own namespace."
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pod-creator
+  namespace: app
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["create", "get", "list", "watch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ci-runner-pods
+  namespace: app
+subjects:
+  - kind: ServiceAccount
+    name: ci-runner
+    namespace: app
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: pod-creator
+---
+# Step 2. "On-call needs to exec into pods to debug incidents."
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pod-execer
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/exec", "pods/attach"]
+    verbs: ["create", "get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: debugger-can-exec
+subjects:
+  - kind: ServiceAccount
+    name: debugger
+    namespace: app
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: pod-execer
+---
+# Step 3. An ordinary platform controller. Nothing about it is misconfigured.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: controller
+  namespace: core
+  labels:
+    app: controller
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: controller
+  template:
+    metadata:
+      labels:
+        app: controller
+    spec:
+      serviceAccountName: controller-sa
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: controller
+          image: registry.example.invalid/platform-controller:2.1.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            limits:
+              cpu: "200m"
+              memory: "256Mi"
+---
+# Step 4. "The platform controller provisions RBAC for new tenants."
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: rbac-provisioner
+rules:
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterrolebindings", "rolebindings"]
+    verbs: ["create", "get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: controller-manages-rbac
+subjects:
+  - kind: ServiceAccount
+    name: controller-sa
+    namespace: core
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: rbac-provisioner

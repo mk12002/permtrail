@@ -8,7 +8,11 @@ manifests and tells you who can become cluster-admin, and how.**
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-green)](LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25443911.svg)](https://doi.org/10.5281/zenodo.25443911)
 [![PyPI](https://img.shields.io/pypi/v/permtrail)](https://pypi.org/project/permtrail/)
+[![Docker](https://img.shields.io/badge/docker-ghcr.io-blue)](https://github.com/mk12002/permtrail/pkgs/container/permtrail)
+[![Docs](https://img.shields.io/badge/docs-website-blue)](https://mk12002.github.io/permtrail/)
 
+**[Try it in your browser](https://huggingface.co/spaces/mk12002/permtrail)**: nothing to install, and your
+manifests are never uploaded.
 
 Permtrail's analysis is **offline**. It reads files — a manifest directory, `helm
 template` output, or a `kubectl get -o yaml` export. It never uses a kubeconfig,
@@ -646,19 +650,30 @@ project on an unverified finding.
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Adding a rule, adding a kind, the inert-fixture law |
 | [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) | Contributor Covenant |
 
-A rendered documentation site (MkDocs Material) is configured in
-[`mkdocs.yml`](mkdocs.yml) and publishes to GitHub Pages via the `docs` workflow.
+The same docs are easier to read at <https://mk12002.github.io/permtrail/>. Published versions and
+their notes are on the [releases page](https://github.com/mk12002/permtrail/releases).
 
 ## Citing Permtrail
 
 Metadata for citation lives in [`CITATION.cff`](CITATION.cff) — GitHub renders a
 **Cite this repository** button from it. Each tagged release is archived on
-Zenodo. The DOI below always resolves to the latest version; the Zenodo record
-lists one for each release.
+Zenodo. The DOI below always resolves to the latest version; to cite
+0.1.0 exactly, use [10.5281/zenodo.25443912](https://doi.org/10.5281/zenodo.25443912).
 
 ```
 Kumar, M. Permtrail: a Kubernetes RBAC and pod-security attack-path analyzer.
 Zenodo. https://doi.org/10.5281/zenodo.25443911
+```
+
+```bibtex
+@software{kumar_permtrail,
+  author    = {Kumar, Mohit},
+  title     = {Permtrail: a {Kubernetes} {RBAC} and pod-security attack-path analyzer},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25443911},
+  url       = {https://github.com/mk12002/permtrail}
+}
 ```
 
 <!-- toolbox:start -->

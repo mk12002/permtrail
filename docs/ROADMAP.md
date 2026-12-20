@@ -47,7 +47,7 @@ Kept short, so the ledger stays about what remains. See
 - **Property-based matcher tests.** The RBAC matcher's invariants — above all the
   cluster-scope chokepoint — are now checked across thousands of generated
   inputs. (`tests/test_rbac_matcher_properties.py`.)
-- **Packaging.** PyPI-ready (`permtrail`), a non-root `Dockerfile`, a reusable
+- **Packaging.** On PyPI and GHCR (`permtrail`), a non-root `Dockerfile`, a reusable
   GitHub Action (`action.yml`), a `.pre-commit-config.yaml`, and a
   trusted-publishing release workflow.
 
@@ -171,11 +171,6 @@ to Permtrail the way E16 knows Tekton and Argo CD.
 C1 stops at the cloud identity's name. E16 does not read Argo CD AppProject
 restrictions or Flux tenancy settings, which can make its finding less serious
 than reported. EKS Pod Identity associations are not in manifests at all.
-
-### A browser demo
-
-The engine is pure Python with one dependency, so it could run in a browser and let
-people paste a manifest without installing anything. Not built.
 
 ### A tree-wide formatter
 

@@ -8,7 +8,8 @@ the parts only a human with the accounts can do.
 
 1. Bump the version in **`pyproject.toml`** (`project.version`) and
    **`src/permtrail/__init__.py`**, and update the version line in
-   **`CITATION.cff`** and **`.zenodo.json`**.
+   **`CITATION.cff`** (also `date-released`) and **`.zenodo.json`**. Set `PERMTRAIL` in
+   **`space/worker.js`** to the same version.
 2. Move the `## [Unreleased]` block in **`CHANGELOG.md`** under a new
    `## [x.y.z] — YYYY-MM-DD` heading, and add the compare/tag links at the bottom.
 3. Commit, then tag and push:
@@ -62,6 +63,12 @@ After that you can legitimately cite:
 
 > Kumar, M. *Permtrail: a Kubernetes RBAC and pod-security attack-path analyzer*
 > (v0.1.0). Zenodo. https://doi.org/10.5281/zenodo.XXXXXXX
+
+## 4. Update the browser demo
+
+Once the new version is on PyPI, upload the files in `space/` to
+<https://huggingface.co/spaces/mk12002/permtrail>. The page installs that exact
+version, so uploading before PyPI has it breaks the demo.
 
 ## Checklist
 

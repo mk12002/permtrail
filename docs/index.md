@@ -32,6 +32,12 @@ that examines one Role at a time can never see it.
 pip install permtrail
 ```
 
+Or with Docker:
+
+```bash
+docker pull ghcr.io/mk12002/permtrail:0.1.0
+```
+
 Requires Python 3.11+. One runtime dependency: `ruamel.yaml`, for line numbers.
 
 ## Quickstart
@@ -73,6 +79,16 @@ helm template ./chart > /tmp/rendered.yaml && permtrail scan /tmp/rendered.yaml
 
 Runnable examples live in the [`examples/`](https://github.com/mk12002/permtrail/tree/main/examples)
 directory of the repository.
+
+## Get it and cite it
+
+| | |
+|---|---|
+| Package | [permtrail on PyPI](https://pypi.org/project/permtrail/) |
+| Docker image | [ghcr.io/mk12002/permtrail](https://github.com/mk12002/permtrail/pkgs/container/permtrail) |
+| Source and releases | [GitHub](https://github.com/mk12002/permtrail) · [v0.1.0](https://github.com/mk12002/permtrail/releases/tag/v0.1.0) |
+| DOI, all versions | [10.5281/zenodo.25443911](https://doi.org/10.5281/zenodo.25443911) |
+| DOI, 0.1.0 only | [10.5281/zenodo.25443912](https://doi.org/10.5281/zenodo.25443912) |
 
 ## The project ecosystem
 

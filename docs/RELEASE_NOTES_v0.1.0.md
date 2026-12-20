@@ -109,4 +109,7 @@ and CEL `ValidatingAdmissionPolicy` are not evaluated; conjunctive escalations
 (E11/E14) are modelled as single edges; the E6/E7 permission delta is computed
 for the cluster-admin case only.
 
+**Links:** [PyPI](https://pypi.org/project/permtrail/) · [Docker image](https://github.com/mk12002/permtrail/pkgs/container/permtrail) · [Docs](https://mk12002.github.io/permtrail/) ·
+[DOI for this version](https://doi.org/10.5281/zenodo.25443912)
+
 **Full changelog:** [`CHANGELOG.md`](https://github.com/mk12002/permtrail/blob/v0.1.0/CHANGELOG.md).

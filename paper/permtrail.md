@@ -347,6 +347,8 @@ of a few seconds per chart.
 # Availability
 
 Permtrail is open source under Apache-2.0 at <https://github.com/mk12002/permtrail>.
+Version 0.1.0 is archived at <https://doi.org/10.5281/zenodo.25443912> and published
+on PyPI as `permtrail`.
 The evaluation corpus is public Helm charts rendered with `helm template`; the
 calibration harness and per-chart results are in the repository.
 

@@ -1,0 +1,72 @@
+# The hardened counterpart to vulnerable.yaml: the same two ServiceAccounts,
+# with the escalation removed. ci-runner keeps only read access to pods (no
+# create), and deployer's Secret read is confined to one named Secret with
+# resourceNames. Permtrail should report NO path from ci-runner to cluster secrets.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: build
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ci-runner
+  namespace: build
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: deployer
+  namespace: build
+---
+# ci-runner can only observe pods, not create them — so it cannot become deployer.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pod-viewer
+  namespace: build
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ci-runner-can-view-pods
+  namespace: build
+subjects:
+  - kind: ServiceAccount
+    name: ci-runner
+    namespace: build
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: pod-viewer
+---
+# deployer reads exactly one named Secret in its own namespace, not all secrets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: deploy-secret-reader
+  namespace: build
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get"]
+    resourceNames: ["deploy-token"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: deployer-reads-one-secret
+  namespace: build
+subjects:
+  - kind: ServiceAccount
+    name: deployer
+    namespace: build
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: deploy-secret-reader

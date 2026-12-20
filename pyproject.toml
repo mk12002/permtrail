@@ -47,6 +47,7 @@ dev = [
 Homepage = "https://github.com/mk12002/permtrail"
 Documentation = "https://mk12002.github.io/permtrail/"
 Repository = "https://github.com/mk12002/permtrail"
+DOI = "https://doi.org/10.5281/zenodo.25443911"
 Changelog = "https://github.com/mk12002/permtrail/blob/main/CHANGELOG.md"
 Issues = "https://github.com/mk12002/permtrail/issues"
 Security = "https://github.com/mk12002/permtrail/security/policy"

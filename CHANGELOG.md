@@ -6,6 +6,11 @@ All notable changes to Permtrail are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A browser demo** (`space/`): paste manifests and read the real report without
+  installing anything. The released package runs inside the page, and nothing is uploaded.
+
 ## [0.1.0] — 2026-12-20
 
 First release. Everything below is new.

@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Permtrail: who can become cluster-admin?</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f7f8fa; --panel:#fff; --ink:#1b1f27; --muted:#606a7b; --line:#dfe3ea; --accent:#2f5fbf; --on-accent:#fff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171c; --panel:#1c2027; --ink:#e6e9ef; --muted:#9aa4b4; --line:#2c323c; --accent:#7fa4ee; --on-accent:#14171c; } }
+  * { box-sizing:border-box; }
+  body { margin:0 auto; max-width:1180px; padding:24px 20px 40px; background:var(--bg); color:var(--ink); font:16px/1.55 system-ui, sans-serif; }
+  h1 { font-size:1.7rem; line-height:1.25; margin:0 0 8px; }
+  p { margin:0 0 12px; max-width:75ch; }
+  a { color:var(--accent); }
+  code { font:.9em ui-monospace, Consolas, monospace; }
+  label { font-weight:600; }
+  textarea { display:block; width:100%; height:300px; margin-top:6px; resize:vertical; padding:10px; font:13px/1.5 ui-monospace, Consolas, monospace; }
+  textarea, button { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:8px; }
+  button { font:inherit; padding:8px 14px; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:600; }
+  button:disabled { opacity:.5; cursor:default; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; align-items:center; }
+  #status { margin:12px 0; color:var(--muted); }
+  iframe { display:block; width:100%; height:85vh; min-height:480px; border:1px solid var(--line); border-radius:8px; background:var(--panel); }
+  footer { margin-top:28px; color:var(--muted); font-size:.9rem; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Who can become cluster-admin?</h1>
+  <p>Paste Kubernetes manifests and Permtrail traces every route to cluster-admin, a node or the cluster's
+  secrets. It runs <strong>inside your browser</strong>: your manifests are never uploaded.</p>
+  <p><a href="https://github.com/mk12002/permtrail" target="_blank" rel="noopener">GitHub</a> ·
+  <a href="https://mk12002.github.io/permtrail/" target="_blank" rel="noopener">Docs</a> ·
+  Full tool: <code>pip install permtrail</code></p>
+</header>
+
+<label for="manifests">Manifests (YAML or JSON)</label>
+<textarea id="manifests" spellcheck="false"></textarea>
+<div class="row">
+  <button class="primary" id="scan" disabled>Scan</button>
+  <button id="open">Open a file…</button>
+  <input type="file" id="file" accept=".yaml,.yml,.json" hidden>
+  <span>Examples:</span>
+  <button data-example="example-chain.yaml">Four steps to cluster-admin</button>
+  <button data-example="example-hardened.yaml">Hardened setup</button>
+</div>
+<p id="status" role="status">Loading Permtrail. The first visit can take a little while…</p>
+
+<section id="result" hidden>
+  <!-- An empty sandbox: the report cannot run scripts, submit forms or navigate. -->
+  <iframe id="report" title="Permtrail report" sandbox=""></iframe>
+  <div class="row"><button id="download">Download this report</button></div>
+</section>
+
+<footer>A clean scan is evidence, not proof. Created by
+<a href="https://github.com/mk12002" target="_blank" rel="noopener">Mohit Kumar</a> · Apache-2.0</footer>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const say = (text) => { $("status").textContent = text; };
+const READY = "Ready. Everything runs in this tab.";
+const MAX_BYTES = 2_000_000;
+let worker, pending = 0, nextId = 0, html = "", loadedOnce = false;
+
+function startWorker() {
+  worker = new Worker(new URL("./worker.js", location.href), { type: "module" });
+  worker.onmessage = ({ data }) => {
+    if (data.type === "ready") {
+      if (!loadedOnce) say(READY);
+      loadedOnce = true;
+      $("scan").disabled = false;
+    } else if (data.type === "failed") {
+      failedToLoad(data.error);
+    } else if (data.id === pending) {
+      pending = 0;
+      if (data.error) return scanFailed(data.error);
+      $("scan").disabled = false;
+      say(data.message ?? "Done. The report is below.");
+      if (!data.html) return;
+      html = data.html;
+      $("report").srcdoc = html;
+      $("result").hidden = false;
+    }
+  };
+  worker.onerror = (event) => (pending ? scanFailed(event.message) : failedToLoad(event.message));
+}
+
+function failedToLoad(detail) {
+  console.error(detail);
+  $("scan").disabled = true;
+  say("Permtrail could not be loaded. Check your connection and reload the page.");
+}
+
+// A hostile input can exhaust the interpreter, so a failed scan gets a fresh one.
+function scanFailed(detail) {
+  console.error(detail);
+  pending = 0;
+  worker.terminate();
+  say("This input could not be scanned in the browser. Run Permtrail locally instead.");
+  startWorker();
+}
+
+function setInput(text) {
+  $("manifests").value = text;
+  $("result").hidden = true;
+  if (loadedOnce) say(READY);
+}
+
+$("scan").addEventListener("click", () => {
+  $("scan").disabled = true;
+  $("result").hidden = true;
+  say("Scanning…");
+  pending = ++nextId;
+  worker.postMessage({ id: pending, text: $("manifests").value });
+});
+
+$("open").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", async () => {
+  const [file] = $("file").files;
+  $("file").value = "";
+  if (!file) return;
+  if (file.size > MAX_BYTES) return say("That file is over 2 MB. Run Permtrail locally for input this large.");
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    // Windows PowerShell 5.1 writes UTF-16 on `kubectl ... > cluster.yaml`.
+    const mark = (bytes[0] << 8) | bytes[1];
+    const encoding = { 0xfffe: "utf-16le", 0xfeff: "utf-16be" }[mark] ?? "utf-8";
+    setInput(new TextDecoder(encoding).decode(bytes));
+  } catch {
+    say("That file could not be read. Choose it again.");
+  }
+});
+
+async function loadExample(name) {
+  const response = await fetch(name);
+  if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
+  return response.text();
+}
+for (const button of document.querySelectorAll("[data-example]")) {
+  button.addEventListener("click", () =>
+    loadExample(button.dataset.example).then(setInput, () => say("The example could not be loaded.")));
+}
+
+$("download").addEventListener("click", () => {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+  link.download = "permtrail-report.html";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+});
+
+startWorker();
+loadExample("example-chain.yaml").then((text) => { $("manifests").value ||= text; }, console.error);
+</script>
+</body>
+</html>
