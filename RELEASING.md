@@ -15,19 +15,20 @@ the parts only a human with the accounts can do.
 3. Commit, then tag and push:
 
    ```bash
-   git tag v0.1.0
-   git push origin v0.1.0
+   git tag -a v0.2.0 -m "Permtrail 0.2.0"
+   git push origin v0.2.0
    ```
 
    The tag push triggers **`.github/workflows/release.yml`**, which builds the
    sdist + wheel, verifies the built wheel runs a full **offline** scan, checks
    the tag matches the `pyproject` version, publishes to PyPI via Trusted
-   Publishing, and pushes the container image to `ghcr.io/mk12002/permtrail`. (One-time setup: register the trusted publisher at
+   Publishing, pushes the container image to `ghcr.io/mk12002/permtrail`,
+   and creates the GitHub release with the text from `CHANGELOG.md`, the files and
+   their signed provenance. (One-time setup: register the trusted publisher at
    <https://pypi.org/manage/project/permtrail/settings/publishing/>.)
 
-4. On GitHub, **Releases → Draft a new release**, choose the tag, and paste the
-   notes. A ready-made draft lives in
-   [`docs/RELEASE_NOTES_v0.1.0.md`](docs/RELEASE_NOTES_v0.1.0.md).
+4. On GitHub, open the new release and check it. The first listing in the Marketplace is
+   done here: **Edit → Publish this Action to the GitHub Marketplace**.
 
 ## 2. Archive it on Zenodo and get a DOI
 
@@ -37,7 +38,7 @@ This is the single highest-leverage step for making the project citable.
 2. **Settings → GitHub**, find `mk12002/permtrail`, and flip the switch **On**.
    (Zenodo only sees releases created *after* the switch is on — so do this
    before step 1.4, or cut a fresh release afterwards.)
-3. Publish the GitHub release. Zenodo receives the webhook, archives the release
+3. The workflow publishes the GitHub release. Zenodo receives the webhook, archives the release
    tarball, reads **`.zenodo.json`** / **`CITATION.cff`** for metadata, and mints
    a DOI automatically.
 4. Zenodo issues **two** DOIs: a *version* DOI (this release) and a *concept* DOI

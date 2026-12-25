@@ -41,9 +41,12 @@ def build_document(report: Report) -> dict[str, Any]:
             "timestamp": report.timestamp,
             "maxDepth": report.max_depth,
             "stats": report.stats.to_dict(),
+            "coverage": report.coverage,
+            "coverageNote": report.coverage_note(),
+            "unread": list(report.unread),
         },
         "summary": {
-            "postureScore": report.posture_score,
+            "postureScore": report.score,
             "postureFormula": report.posture_formula,
             "findingCount": len(report.findings),
             "findingsByPriority": report.counts_by_priority(),
@@ -81,6 +84,8 @@ def headline_sentence(report: Report) -> str:
     """One plain-English sentence a non-expert can act on."""
     headline = report.headline_path()
     if headline is None:
+        if report.coverage != "complete":
+            return report.coverage_note()
         if report.findings:
             return (
                 "No complete escalation path to cluster-admin, node access or cluster-wide "

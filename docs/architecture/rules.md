@@ -22,7 +22,7 @@ Each E-rule encodes a way one identity becomes another, or reaches a terminal:
 | E9 | TokenRequest (`serviceaccounts/token`) → mint another identity's token |
 | E10 | `nodes/proxy`, even with only `get` → the kubelet API |
 | E11 | CSR create **and** approve → mint an arbitrary identity |
-| E12 | Admission webhook or MutatingAdmissionPolicy write → intercept every API request |
+| E12 | Admission webhook or MutatingAdmissionPolicy write → intercept every API request. A validating webhook alone cannot change objects, so it leads to Secrets (HIGH), not to cluster-admin |
 | E13 | Provider identity-mapping ConfigMap write → map an identity into any group |
 | E14 | hostPath PersistentVolume creation **and** a pod to bind it → the node filesystem |
 | E15 | Namespace label write → switch off Pod Security admission |

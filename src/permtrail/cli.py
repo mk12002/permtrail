@@ -4,20 +4,23 @@ The command that matters most is the question people actually ask: ``permtrail
 paths --from <subject> --to cluster-admin``. Everything routes through
 :mod:`permtrail.core.engine`, so no two commands can disagree about the graph.
 
-Exit codes: ``0`` clean (or below the gate), ``1`` a gate was tripped, ``2``
-usage or configuration error, or input ``--strict`` refuses, ``130`` interrupted.
+Exit codes: ``0`` clean (or below the gate), ``1`` a gate was tripped, including
+``--require-complete``, ``2`` usage or configuration error, or input ``--strict``
+refuses, ``130`` interrupted.
 """
 
 from __future__ import annotations
 
 import argparse
 import contextlib
+import difflib
 import json
 import os
+import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from pathlib import Path as FsPath
-from typing import TextIO
+from typing import NoReturn, TextIO
 
 from permtrail import __version__
 from permtrail.core import diff, engine, plan
@@ -104,8 +107,16 @@ class Style:
         }[priority](text)
 
 
-def _print_path(path: Path, style: Style, out: TextIO) -> None:
+def _print_paths(paths: Iterable[Path], style: Style, out: TextIO) -> None:
+    """Every chain in full, but each distinct step explained only once."""
+    explained: dict[str, str] = {}
+    for path in paths:
+        _print_path(path, style, out, explained)
+
+
+def _print_path(path: Path, style: Style, out: TextIO, explained: dict[str, str]) -> None:
     """Render one chain the way a person would explain it out loud."""
+    first_seen = f"{path.source.label()} -> {path.terminal.label()}"
     out.write(
         f"\n{style.bold(path.source.label())} "
         f"{style.dim('->')} {style.bold(path.terminal.label())}  "
@@ -116,8 +127,13 @@ def _print_path(path: Path, style: Style, out: TextIO) -> None:
             f"  {style.bold(str(index) + '.')} {style.blue(edge.edge_type.value)} "
             f"{style.dim('->')} {edge.target.label()}\n"
         )
-        for line in _wrap(edge.justification, 92):
-            out.write(f"     {line}\n")
+        earlier = explained.get(edge.justification)
+        if earlier:
+            out.write(f"     {style.dim('explained above, under ' + earlier)}\n")
+        else:
+            explained[edge.justification] = first_seen
+            for line in _wrap(edge.justification, 92):
+                out.write(f"     {line}\n")
         out.write(
             f"     {style.dim('evidence: ' + edge.evidence.location() + '  ' + edge.evidence.resource_ref)}\n"
         )
@@ -148,10 +164,19 @@ def _print_summary(report: Report, style: Style, out: TextIO) -> None:
             f"{report.stats.nodes} graph nodes, {report.stats.edges} edges\n"
         )
     )
-    score = report.posture_score
-    colour = style.green if score >= 80 else (style.yellow if score >= 50 else style.red)
-    out.write(f"\nPosture score: {colour(style.bold(str(score) + '/100'))}\n")
-    out.write(f"{style.bold(headline_sentence(report))}\n")
+    score = report.score
+    if score is None:
+        out.write(f"\nPosture score: {style.yellow(style.bold('not scored'))}\n")
+    else:
+        colour = style.green if score >= 80 else (style.yellow if score >= 50 else style.red)
+        out.write(f"\nPosture score: {colour(style.bold(str(score) + '/100'))}\n")
+    headline = headline_sentence(report)
+    note = report.coverage_note()
+    out.write(f"{style.bold(headline)}\n")
+    if note and note != headline:
+        out.write(style.yellow(f"{note}\n"))
+    if report.coverage == "none" and not report.findings:
+        return
     out.write(
         "\nFindings: "
         + "  ".join(f"{style.priority(Priority(p))} {counts[p]}" for p in ("P0", "P1", "P2", "P3"))
@@ -161,7 +186,8 @@ def _print_summary(report: Report, style: Style, out: TextIO) -> None:
 
 def _print_findings(report: Report, style: Style, out: TextIO, limit: int = 15) -> None:
     if not report.findings:
-        out.write(f"\n{style.green('No findings.')}\n")
+        if report.coverage != "none":
+            out.write(f"\n{style.green('No findings.')}\n")
         return
     out.write(f"\n{style.bold('Top findings')}\n")
     for finding in report.findings[:limit]:
@@ -188,8 +214,23 @@ def _print_findings(report: Report, style: Style, out: TextIO, limit: int = 15) 
 # --------------------------------------------------------------------------
 
 
+class _Parser(argparse.ArgumentParser):
+    """An argument parser that suggests the nearest command for a mistyped one."""
+
+    def error(self, message: str) -> NoReturn:
+        wrong = re.search(r"invalid choice: '([^']*)' \(choose from (.*)\)", message)
+        if wrong:
+            typed, choices = wrong[1], re.findall(r"[\w-]+", wrong[2])
+            near = difflib.get_close_matches(typed, choices, n=1)
+            if near:
+                message += f"\nDid you mean '{near[0]}'?"
+            elif "scan" in choices and FsPath(typed).exists():
+                message += f"\nTo scan it, run: {self.prog} scan {typed}"
+        super().error(message)
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
         prog="permtrail",
         description=(
             "Kubernetes RBAC and pod-security attack-path analyzer. Reads manifests and "
@@ -232,7 +273,13 @@ def build_parser() -> argparse.ArgumentParser:
     _add_config_flag(scan)
     _add_strict_flag(scan)
     _add_common_analysis_flags(scan)
-    scan.add_argument("--quiet", action="store_true", help="only print errors and the gate result")
+    detail = scan.add_mutually_exclusive_group()
+    detail.add_argument(
+        "--verbose", action="store_true", help="explain every step of the escalation paths"
+    )
+    detail.add_argument(
+        "--quiet", action="store_true", help="only print errors and the gate result"
+    )
     scan.add_argument(
         "--no-gitignore", action="store_true", help="do not honour .gitignore when discovering files"
     )
@@ -413,7 +460,13 @@ def _add_strict_flag(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--strict",
         action="store_true",
-        help="exit 2 when a file could not be parsed or no Kubernetes resources were found",
+        help="exit 2 when a file could not be read in full or no Kubernetes resources were found",
+    )
+    parser.add_argument(
+        "--require-complete",
+        action="store_true",
+        help="finish as usual, then exit 1 when a file could not be read in full or nothing "
+        "was analyzed",
     )
 
 
@@ -466,13 +519,29 @@ def _refused(args: argparse.Namespace, report: Report, err: TextIO) -> bool:
     if not report.stats.documents_parsed:
         err.write(f"permtrail: no Kubernetes resources found in {report.target}\n")
         return True
-    if report.stats.documents_failed:
+    if report.unread:
         err.write(
-            f"permtrail: {report.stats.documents_failed} file(s) in {report.target} could not be "
-            "parsed in full\n"
+            f"permtrail: {len(report.unread)} file(s) in {report.target} could not be "
+            f"read in full: {', '.join(report.unread[:10])}\n"
         )
         return True
     return False
+
+
+def _finish(args: argparse.Namespace, report: Report, err: TextIO, code: int = EXIT_OK) -> int:
+    """With --require-complete, a result that is not complete fails like a tripped gate."""
+    if args.require_complete and report.coverage != "complete":
+        err.write(
+            f"permtrail: failed by --require-complete, because {report.target} was "
+            f"{'not analyzed' if report.coverage == 'none' else 'only partly read'}\n"
+        )
+        return code or EXIT_GATE
+    return code
+
+
+def _warn(report: Report, err: TextIO) -> None:
+    for warning in report.warnings:
+        err.write(f"warning: {warning}\n")
 
 
 def _load_baseline(path: FsPath) -> dict[str, Priority]:
@@ -523,8 +592,7 @@ def cmd_scan(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     if args.stdout:
         out.write(_render(formats[0], report))
         if not args.quiet:
-            for warning in report.warnings:
-                err.write(f"warning: {warning}\n")
+            _warn(report, err)
     else:
         out_dir = FsPath(args.out)
         written = []
@@ -539,15 +607,17 @@ def cmd_scan(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
             return EXIT_USAGE
         if not args.quiet:
             _print_summary(report, style, out)
-            _print_top_paths(report, style, out)
+            _print_routes(report, style, out, verbose=args.verbose)
             _print_fix_plan(report.fix_plan, style, out)
             _print_findings(report, style, out)
             if report.suppressed:
                 out.write(
                     style.dim(f"{len(report.suppressed)} finding(s) suppressed by {args.config}\n")
                 )
+            shown = report.coverage_note()
             for warning in report.warnings:
-                out.write(style.yellow(f"warning: {warning}\n"))
+                if warning != shown:
+                    out.write(style.yellow(f"warning: {warning}\n"))
             out.write("\nWrote:\n")
             for destination in written:
                 out.write(f"  {destination}\n")
@@ -555,7 +625,8 @@ def cmd_scan(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     if _refused(args, report, err):
         return EXIT_USAGE
     quiet = args.quiet or args.stdout
-    return _gate(report, args.fail_on, style, out, err, quiet=quiet, known=known)
+    code = _gate(report, args.fail_on, style, out, err, quiet=quiet, known=known)
+    return _finish(args, report, err, code)
 
 
 def _print_fix_plan(steps: list[FixStep], style: Style, out: TextIO) -> None:
@@ -576,13 +647,45 @@ def _print_fix_plan(steps: list[FixStep], style: Style, out: TextIO) -> None:
     )
 
 
-def _print_top_paths(report: Report, style: Style, out: TextIO, limit: int = 3) -> None:
+def _print_routes(
+    report: Report,
+    style: Style,
+    out: TextIO,
+    verbose: bool = False,
+    max_groups: int = 6,
+    max_lines: int = 6,
+) -> None:
+    """Critical paths, one line each, grouped by the grant that completes them.
+
+    Many paths usually end in the same few bindings. Grouping by that last step
+    shows the cause once instead of repeating its explanation for every path.
+    """
     critical = report.critical_paths()
     if not critical:
         return
-    out.write(f"\n{style.bold('Escalation paths')} (showing {min(limit, len(critical))} of {len(critical)})\n")
-    for path in critical[:limit]:
-        _print_path(path, style, out)
+    out.write(f"\n{style.bold('Escalation paths')} ({len(critical)})\n")
+    if verbose:
+        _print_paths(critical, style, out)
+        return
+    groups: dict[tuple[str, str, str], list[Path]] = {}
+    for path in critical:
+        last = path.edges[-1]
+        key = (path.terminal.label(), last.evidence.resource_ref, last.evidence.location())
+        groups.setdefault(key, []).append(path)
+    for (terminal, cause, location), paths in list(groups.items())[:max_groups]:
+        out.write(
+            f"\n  to {style.bold(terminal)}, through {style.bold(cause)}  {style.dim(location)}\n"
+        )
+        for path in paths[:max_lines]:
+            steps = f"{path.length} step{'' if path.length == 1 else 's'}"
+            route = " > ".join(edge.edge_type.value for edge in path.edges)
+            out.write(f"    {steps:<9}{path.source.label()}  {style.blue(route)}\n")
+        if len(paths) > max_lines:
+            out.write(style.dim(f"    ... and {len(paths) - max_lines} more\n"))
+    if len(groups) > max_groups:
+        left = sum(len(paths) for paths in list(groups.values())[max_groups:])
+        out.write(style.dim(f"\n  ... and {left} path(s) with other causes\n"))
+    out.write(style.dim("\n  Add --verbose to have every step explained, or open the report.\n"))
 
 
 def _suffix(fmt: str) -> str:
@@ -618,7 +721,9 @@ def _gate(
         and not (f.fingerprint in known and known[f.fingerprint].rank <= f.priority.rank)
     ]
     if not tripping:
-        if not quiet:
+        if not quiet and report.coverage == "none":
+            out.write(style.yellow("\nThe gate had nothing to check.\n"))
+        elif not quiet:
             new = "new or worsened " if known else ""
             out.write(style.green(f"\nGate passed: no {new}findings at or above {threshold.value}.\n"))
         return EXIT_OK
@@ -662,6 +767,7 @@ def cmd_paths(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
         max_depth=args.max_depth,
         alternates=args.alternates,
     )
+    _warn(result.report, err)
 
     if args.json:
         out.write(
@@ -671,6 +777,7 @@ def cmd_paths(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
                     "from": args.source,
                     "to": args.terminal,
                     "maxDepth": args.max_depth,
+                    "coverage": result.report.coverage,
                     "pathCount": len(paths),
                     "paths": [p.to_dict() for p in paths],
                 },
@@ -679,7 +786,11 @@ def cmd_paths(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
             )
             + "\n"
         )
-        return EXIT_OK
+        return _finish(args, result.report, err)
+
+    if not paths and result.report.coverage == "none":
+        out.write(f"\n{result.report.coverage_note()}\n")
+        return _finish(args, result.report, err)
 
     if not paths:
         subject = args.source or "any subject"
@@ -702,15 +813,14 @@ def cmd_paths(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
                 "these manifests is invisible to Permtrail.\n"
             )
         )
-        return EXIT_OK
+        return _finish(args, result.report, err)
 
     out.write(
         f"\n{style.bold(str(len(paths)))} path(s) to {style.bold(args.terminal)} "
         f"within {args.max_depth} steps:\n"
     )
-    for path in paths:
-        _print_path(path, style, out)
-    return EXIT_OK
+    _print_paths(paths, style, out)
+    return _finish(args, result.report, err)
 
 
 def _subject_exists(result: engine.ScanResult, query: str) -> bool:
@@ -764,6 +874,17 @@ def cmd_diff(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
 
     if _refused(args, baseline.report, err) or _refused(args, candidate.report, err):
         return EXIT_USAGE
+    code = _diff_gate(args, result, style, err)
+    # An empty baseline is normal: a change may add the first manifests. One that
+    # could not be read is not, because it makes old problems look new.
+    if baseline.report.unread:
+        code = _finish(args, baseline.report, err, code)
+    return _finish(args, candidate.report, err, code)
+
+
+def _diff_gate(
+    args: argparse.Namespace, result: diff.DiffReport, style: Style, err: TextIO
+) -> int:
     if args.fail_on_new_path and result.introduced_critical_paths:
         err.write(
             style.red(
@@ -797,14 +918,17 @@ def _print_diff(result: diff.DiffReport, style: Style, out: TextIO) -> None:
         f"\n{style.bold('Permtrail diff')}  {result.baseline_target} -> {result.candidate_target}\n"
     )
     delta = result.score_delta
-    if delta > 0:
+    if delta is None:
+        rendered = style.yellow("not comparable")
+    elif delta > 0:
         rendered = style.green(f"+{delta}")
     elif delta < 0:
         rendered = style.red(str(delta))
     else:
         rendered = style.dim("no change")
     out.write(
-        f"Posture score: {result.baseline_score} -> {result.candidate_score}  ({rendered})\n"
+        f"Posture score: {diff.score_text(result.baseline_score)} -> "
+        f"{diff.score_text(result.candidate_score)}  ({rendered})\n"
     )
     out.write(f"\n{style.bold(result.headline())}\n")
 
@@ -813,8 +937,7 @@ def _print_diff(result: diff.DiffReport, style: Style, out: TextIO) -> None:
             f"\n{style.red(style.bold('Introduced paths'))} "
             f"({len(result.introduced_paths)})\n"
         )
-        for path in result.introduced_paths:
-            _print_path(path, style, out)
+        _print_paths(result.introduced_paths, style, out)
     if result.introduced_findings:
         out.write(
             f"\n{style.bold('Introduced findings')} ({len(result.introduced_findings)})\n"
@@ -861,11 +984,13 @@ def cmd_fix(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     if _refused(args, result.report, err):
         return EXIT_USAGE
     steps = plan.build_fix_plan(result, max(1, args.steps))
+    _warn(result.report, err)
     if args.json:
         document = {
             "schema": "permtrail-fix-plan/1",
             "target": result.report.target,
-            "postureScore": result.report.posture_score,
+            "postureScore": result.report.score,
+            "coverage": result.report.coverage,
             "steps": [s.to_dict() for s in steps],
         }
         out.write(json.dumps(document, indent=2, ensure_ascii=False) + "\n")
@@ -873,9 +998,11 @@ def cmd_fix(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
         _print_fix_plan(steps, Style(out), out)
     elif result.report.critical_paths():
         out.write("\nEscalation paths exist, but removing any single binding closes none of them.\n")
+    elif result.report.coverage == "none":
+        out.write(f"\n{result.report.coverage_note()}\n")
     else:
         out.write("\nNo escalation path to a critical target, so there is nothing to plan.\n")
-    return EXIT_OK
+    return _finish(args, result.report, err)
 
 
 def cmd_graph(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
@@ -886,8 +1013,9 @@ def cmd_graph(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     result = engine.scan(engine.ScanOptions(target=target, analysis=_analysis_options(args)))
     if _refused(args, result.report, err):
         return EXIT_USAGE
+    _warn(result.report, err)
     out.write(render_graph(result.graph, args.format))
-    return EXIT_OK
+    return _finish(args, result.report, err)
 
 
 def cmd_rules(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:

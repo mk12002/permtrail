@@ -614,6 +614,51 @@ class Report:
     fix_plan: list[FixStep] = field(default_factory=list)
     #: Rule specs from user configuration, so emitters can describe them.
     custom_rules: tuple[Any, ...] = ()
+    #: Files that were not read, or only in part.
+    unread: list[str] = field(default_factory=list)
+
+    @property
+    def coverage(self) -> str:
+        """``complete``, ``partial`` (something was not read) or ``none``.
+
+        ``none`` means there was nothing to judge: no resource of a kind
+        Permtrail analyzes. Such a result must never look like a clean one.
+        """
+        if self.stats.documents_parsed <= sum(self.stats.unknown_kinds.values()):
+            return "none"
+        return "partial" if self.unread else "complete"
+
+    @property
+    def score(self) -> int | None:
+        """The posture score to show, or ``None`` when one would mislead."""
+        if self.coverage == "none" or (self.coverage == "partial" and self.posture_score == 100):
+            return None
+        return self.posture_score
+
+    def coverage_note(self) -> str:
+        """What was not analyzed, in one or two sentences. Empty when complete."""
+        if self.coverage == "complete":
+            return ""
+        named = ", ".join(self.unread[:3])
+        if len(self.unread) > 3:
+            named += f" and {len(self.unread) - 3} more"
+        if self.coverage == "partial":
+            return (
+                f"Partial result: {len(self.unread)} file(s) could not be read in full "
+                f"({named}), so escalation paths may be missing."
+            )
+        if self.unread:
+            return f"Nothing was analyzed: {len(self.unread)} file(s) could not be read ({named})."
+        if self.stats.documents_parsed:
+            return (
+                f"Nothing was analyzed: none of the {self.stats.documents_parsed} resource(s) "
+                "found is a kind Permtrail checks, such as roles, bindings and workloads."
+            )
+        return (
+            "Nothing was analyzed. No Kubernetes resources were found: Permtrail reads .yaml, "
+            ".yml and .json manifests, so check the path, or render the chart first "
+            "(helm template)."
+        )
 
     def sort(self) -> None:
         """Impose the canonical ordering. Called before every emit."""

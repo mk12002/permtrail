@@ -10,7 +10,8 @@ The subtle parts, each of which has a dedicated unit test:
   distinct resources, and getting that wrong invents escalation paths that do
   not exist.
 * **resourceNames.** A rule narrowed to specific object names is genuinely
-  narrower, and the escalation rules must honour it or they over-report.
+  narrower, and the escalation rules must honour it or they over-report. A
+  top-level ``create`` rule with names matches no ordinary create request.
 * **Aggregation.** ``aggregationRule`` unions in rules from matching
   ClusterRoles - but only from ClusterRoles present in the provided manifests,
   plus the ones Kubernetes ships, which is stated as an assumption in every
@@ -435,7 +436,7 @@ class Grant:
         return self.rule.matches(verb, resource, api_group)
 
     def scope_label(self) -> str:
-        return "cluster-wide" if self.cluster_wide else f"namespace {self.namespace}"
+        return "cluster-wide" if self.cluster_wide else f"in namespace {self.namespace}"
 
     def provenance(self) -> str:
         builtin = "built-in " if self.role_builtin else ""

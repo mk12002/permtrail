@@ -118,15 +118,6 @@ def test_e1_derives_an_edge_to_every_account_in_scope(escalation_report):
     assert e1[0].confidence is Confidence.HIGH
 
 
-def test_e1_ignores_resource_names_because_kubernetes_does():
-    rep = report("chain")
-    e1 = findings_for(rep, "E1")
-    assert e1
-    # The chain fixture's rule is not narrowed, so no caveat should appear; the
-    # caveat text exists and is asserted by the catalog test below.
-    assert all("Kubernetes ignores resourceNames" not in d for f in e1 for d in f.details)
-
-
 def test_e2_fires_only_without_admission_enforcement():
     rep = report("rules/e2")
     e2 = findings_for(rep, "E2")

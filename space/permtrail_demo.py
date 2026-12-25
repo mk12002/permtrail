@@ -38,11 +38,11 @@ def scan_text(text: str) -> str:
         try:
             result = engine.scan(engine.ScanOptions(target=manifest))
             report = result.report
-            if not result.loaded.documents and not report.stats.documents_failed:
-                return _message("No Kubernetes resources found. Paste YAML or JSON manifests.")
+            if report.coverage == "none" and not report.unread:
+                return _message(report.coverage_note())
             report.fix_plan = plan.build_fix_plan(result)
             answer = {"html": render_html(report)}
-            if report.stats.documents_failed:
+            if report.unread:
                 answer["message"] = (
                     "Part of this input could not be parsed, so the result is incomplete. "
                     "See the L1 finding in the report."

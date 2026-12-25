@@ -35,7 +35,7 @@ pip install permtrail
 Or with Docker:
 
 ```bash
-docker pull ghcr.io/mk12002/permtrail:0.1.0
+docker pull ghcr.io/mk12002/permtrail:0.2.0
 ```
 
 Requires Python 3.11+. One runtime dependency: `ruamel.yaml`, for line numbers.
@@ -45,6 +45,9 @@ Requires Python 3.11+. One runtime dependency: `ruamel.yaml`, for line numbers.
 ```bash
 # Scan a manifest tree; writes a self-contained HTML report
 permtrail scan ./manifests
+
+# The same, with every step explained in the terminal
+permtrail scan ./manifests --verbose
 
 # The question people actually ask
 permtrail paths ./manifests --from ci-runner --to cluster-admin
@@ -86,7 +89,7 @@ directory of the repository.
 |---|---|
 | Package | [permtrail on PyPI](https://pypi.org/project/permtrail/) |
 | Docker image | [ghcr.io/mk12002/permtrail](https://github.com/mk12002/permtrail/pkgs/container/permtrail) |
-| Source and releases | [GitHub](https://github.com/mk12002/permtrail) · [v0.1.0](https://github.com/mk12002/permtrail/releases/tag/v0.1.0) |
+| Source and releases | [GitHub](https://github.com/mk12002/permtrail) · [v0.2.0](https://github.com/mk12002/permtrail/releases/tag/v0.2.0) |
 | DOI, all versions | [10.5281/zenodo.25443911](https://doi.org/10.5281/zenodo.25443911) |
 | DOI, 0.1.0 only | [10.5281/zenodo.25443912](https://doi.org/10.5281/zenodo.25443912) |
 

@@ -174,13 +174,17 @@ def build_document(report: Report) -> dict[str, Any]:
                 "invocations": [
                     {
                         "executionSuccessful": True,
+                        "toolExecutionNotifications": [
+                            {"level": "warning", "message": {"text": w}} for w in report.warnings
+                        ],
                         "commandLine": f"permtrail scan {report.target}",
                         "endTimeUtc": report.timestamp,
                     }
                 ],
                 "results": results,
                 "properties": {
-                    "postureScore": report.posture_score,
+                    "postureScore": report.score,
+                    "coverage": report.coverage,
                     "postureFormula": report.posture_formula,
                     "criticalPathCount": len(report.critical_paths()),
                     "assumptions": list(report.assumptions),

@@ -49,5 +49,6 @@ python examples/diff_gate.py ; echo "exit code: $?"
 ## CI
 
 [`github-actions-gate.yml`](github-actions-gate.yml) is a ready-to-use workflow
-that blocks a pull request introducing a new escalation path. More recipes for
-GitLab, Jenkins, and pre-commit are in [`docs/CI_RECIPES.md`](../docs/CI_RECIPES.md).
+that blocks a pull request introducing a new escalation path, and
+[`gitlab-ci.yml`](gitlab-ci.yml) does the same on GitLab. More recipes, for
+Jenkins and pre-commit, are in [`docs/CI_RECIPES.md`](../docs/CI_RECIPES.md).

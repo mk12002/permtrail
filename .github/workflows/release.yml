@@ -1,7 +1,7 @@
 name: release
 
 # Publish to PyPI when a version tag is pushed:
-#   git tag v0.1.0 && git push origin v0.1.0
+#   git tag v0.2.0 && git push origin v0.2.0
 #
 # Uses PyPI Trusted Publishing (OIDC) — no long-lived API token in secrets.
 # Configure the trusted publisher once at
@@ -20,8 +20,14 @@ jobs:
   build:
     name: build sdist + wheel
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write        # this and the next sign the build provenance
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -66,10 +72,26 @@ jobs:
           sys.exit(main(["scan", "tests/fixtures/chain", "--format", "json", "--out", "./rel"]))
           PY
 
+      - name: Sign where and how the files were built
+        id: provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist/
+
+      # Attached to the GitHub release, so a download can be checked without asking GitHub.
+      - name: Keep the signed provenance for the release
+        env:
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: mkdir -p provenance && cp "$BUNDLE" "provenance/permtrail-$GITHUB_REF_NAME.intoto.jsonl"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: provenance
+          path: provenance/
 
   publish:
     name: publish to PyPI
@@ -96,6 +118,8 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Build, verify with no network, push
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -110,3 +134,31 @@ jobs:
           echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
           docker push "$image:$version"
           docker push "$image:latest"
+
+  github-release:
+    name: create the GitHub release
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # creates the release, which Zenodo then archives
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: provenance
+          path: provenance
+      - name: Create the release from the changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v h="## [$version]" '/^## \[/ { on = (index($0, h) == 1); next } /^\[[^]]+\]: / { on = 0 } on' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "::error::CHANGELOG.md has no section for $version"; exit 1; }
+          gh release create "$GITHUB_REF_NAME" dist/* provenance/* --verify-tag \
+            --title "Permtrail $GITHUB_REF_NAME" --notes-file notes.md

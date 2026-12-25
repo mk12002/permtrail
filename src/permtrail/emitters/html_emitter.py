@@ -181,7 +181,7 @@ def render_path_svg(path: Path, diagram_id: str) -> str:
         centre = box_x + width / 2
         parts.append(
             f'<text x="{centre:.1f}" y="{68}" text-anchor="middle" class="nodekind" '
-            f'fill="{stroke}">{esc(kind_line)}</text>'
+            f'fill="{text_colour}">{esc(kind_line)}</text>'
         )
         parts.append(
             f'<text x="{centre:.1f}" y="{88}" text-anchor="middle" class="nodename" '
@@ -220,7 +220,8 @@ def render_path_block(path: Path, index: int) -> str:
         f'<span class="hops">{path.length} step{"s" if path.length != 1 else ""}</span>'
         f'<span class="conf conf-{path.confidence.value.lower()}">'
         f"{esc(path.confidence.value)} confidence</span></h3>"
-        f'<div class="diagram">{render_path_svg(path, diagram_id)}</div>'
+        f'<div class="diagram" tabindex="0" role="region" aria-label="Diagram of path {index}">'
+        f"{render_path_svg(path, diagram_id)}</div>"
         f"{_edge_list(path.edges)}"
         "</article>"
     )
@@ -272,16 +273,20 @@ def _finding_row(finding: Finding) -> str:
     )
 
 
-def _findings_table(findings: Sequence[Finding]) -> str:
+def _findings_table(findings: Sequence[Finding], title: str) -> str:
     if not findings:
         return '<p class="muted">No findings in this category.</p>'
     rows = "".join(_finding_row(f) for f in findings)
     return (
-        '<div class="tablewrap"><table>'
-        "<thead><tr><th>Priority</th><th>Rule</th><th>Resource</th><th>Location</th>"
-        "<th>Severity</th><th>Graph</th><th>Detail</th></tr></thead>"
-        f"<tbody>{rows}</tbody></table></div>"
+        f'<div class="tablewrap" tabindex="0" role="region" aria-label="{esc(title)}"><table>'
+        + _table_head("Priority", "Rule", "Resource", "Location", "Severity", "Graph", "Detail")
+        + f"<tbody>{rows}</tbody></table></div>"
     )
+
+
+def _table_head(*names: str) -> str:
+    cells = "".join(f'<th scope="col">{name}</th>' for name in names)
+    return f"<thead><tr>{cells}</tr></thead>"
 
 
 def _family_of(rule_id: str) -> str:
@@ -310,9 +315,11 @@ def _fix_plan_section(report: Report) -> str:
         "order. Each figure was measured by running the whole analysis again without the "
         "binding. Removing a binding also removes whatever the subject legitimately used it "
         "for, so the usual fix is to narrow the role rather than delete the binding.</p>"
-        '<div class="tablewrap"><table><thead><tr><th>Step</th><th>Binding</th>'
-        "<th>Role and subjects</th><th>Routes closed</th><th>Routes left</th>"
-        f"<th>Score after</th></tr></thead><tbody>{rows}</tbody></table></div>"
+        '<div class="tablewrap" tabindex="0" role="region" aria-label="Where to start"><table>'
+        + _table_head(
+            "Step", "Binding", "Role and subjects", "Routes closed", "Routes left", "Score after"
+        )
+        + f"<tbody>{rows}</tbody></table></div>"
     )
 
 
@@ -338,13 +345,14 @@ def _suppressed_section(report: Report) -> str:
 # --------------------------------------------------------------------------
 
 _CSS = """
-:root{--bg:#f7f8fa;--panel:#fff;--ink:#1b1f27;--muted:#606a7b;--line:#dfe3ea;
---accent:#2f5fbf;--good:#2e8b57;--warn:#c07a20;--bad:#bf3f3f;--crit:#9b3f9b;}
+:root{--bg:#f7f8fa;--panel:#ffffff;--ink:#1b1f27;--muted:#586273;--line:#dfe3ea;
+--accent:#2f5fbf;--warn:#8a5514;--bad:#b03434;--crit:#8a358a;--onfill:#ffffff;}
 @media(prefers-color-scheme:dark){:root{--bg:#14171c;--panel:#1c2027;--ink:#e6e9ef;
---muted:#9aa4b4;--line:#2c323c;--accent:#7fa4ee;--good:#5fbe86;--warn:#e0a55a;
---bad:#e57373;--crit:#c98ac9;}}
+--muted:#a3adbc;--line:#2c323c;--accent:#7fa4ee;--warn:#e0a55a;
+--bad:#ee8080;--crit:#d49ad4;--onfill:#14171c;}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+body{margin:0;overflow-wrap:anywhere;background:var(--bg);color:var(--ink);
 font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 .wrap{max-width:1180px;margin:0 auto;padding:28px 20px 72px}
 h1{font-size:26px;margin:0 0 4px}
@@ -355,7 +363,9 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
 header .sub{color:var(--muted);font-size:13.5px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
 .exec{display:grid;grid-template-columns:180px 1fr;gap:22px;align-items:center;margin-top:18px}
+.exec>*{min-width:0}
 @media(max-width:720px){.exec{grid-template-columns:1fr}}
+.warnnote{color:var(--warn);font-weight:600;margin:0 0 8px}
 .score{text-align:center}
 .score .num{font-size:52px;font-weight:700;line-height:1}
 .score .lbl{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
@@ -385,7 +395,7 @@ border-top:1px solid var(--line)}
 ol.steps li{padding:11px 0;border-bottom:1px solid var(--line)}
 ol.steps li:last-child{border-bottom:none}
 .stephead{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin-bottom:5px}
-.stepnum{background:var(--accent);color:#fff;border-radius:50%;width:20px;height:20px;
+.stepnum{background:var(--accent);color:var(--onfill);border-radius:50%;width:20px;height:20px;
 display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}
 .stepnodes{color:var(--muted);font-size:12.5px}
 .just{margin:0 0 4px}
@@ -400,7 +410,7 @@ background:var(--bg);position:sticky;top:0}
 td p{margin:5px 0 0}
 ul.details{margin:6px 0 0;padding-left:18px;font-size:12.5px;color:var(--muted)}
 .fix{font-size:12.5px}
-.pri{font-weight:700;font-size:12px;border-radius:5px;padding:2px 7px;color:#fff}
+.pri{font-weight:700;font-size:12px;border-radius:5px;padding:2px 7px;color:var(--onfill)}
 .pri.p0{background:var(--crit)}.pri.p1{background:var(--bad)}
 .pri.p2{background:var(--warn)}.pri.p3{background:var(--muted)}
 .sev{font-size:11px;font-weight:600}
@@ -411,6 +421,13 @@ ul.details{margin:6px 0 0;padding-left:18px;font-size:12.5px;color:var(--muted)}
 footer{margin-top:44px;font-size:13px;color:var(--muted)}
 footer ol{padding-left:20px}
 .callout{border-left:3px solid var(--accent);padding:2px 0 2px 14px;margin:14px 0}
+@media print{:root{--bg:#ffffff;--panel:#ffffff;--ink:#1b1f27;--muted:#586273;--line:#c8ced8;
+--accent:#2f5fbf;--warn:#8a5514;--bad:#b03434;--crit:#8a358a;--onfill:#ffffff;}
+body{font-size:11px}.wrap{max-width:none;padding:0}
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.diagram,.tablewrap{overflow:visible}.pathsvg{max-width:100%;height:auto}
+table{min-width:0}th{position:static}th,td{font-size:9px;padding:4px 5px}
+h2,h3{break-after:avoid}tr,ol.steps li,.diagram{break-inside:avoid}}
 """
 
 
@@ -439,6 +456,8 @@ def _resource_summary(report: Report) -> str:
 
 def _paths_section(report: Report) -> str:
     critical = report.critical_paths()
+    if not critical and report.coverage != "complete":
+        return f'<div class="panel"><p>{esc(report.coverage_note())}</p></div>'
     if not critical:
         return (
             '<div class="panel"><p>No complete escalation path to cluster-admin, node access or '
@@ -476,15 +495,17 @@ def _findings_sections(report: Report) -> str:
         sections.append(
             f'<h2 id="f-{family}">{esc(title)} '
             f'<span class="muted">({len(findings)})</span></h2>'
-            + _findings_table(findings)
+            + _findings_table(findings, title)
         )
     return "".join(sections) or '<p class="muted">No findings.</p>'
 
 
 def _warnings_section(report: Report) -> str:
-    if not report.warnings:
+    # The coverage note is already at the top of the report.
+    warnings = [w for w in report.warnings if w != report.coverage_note()]
+    if not warnings:
         return ""
-    items = "".join(f"<li>{esc(w)}</li>" for w in report.warnings)
+    items = "".join(f"<li>{esc(w)}</li>" for w in warnings)
     return f'<h2>Scan warnings</h2><div class="panel"><ul>{items}</ul></div>'
 
 
@@ -514,6 +535,10 @@ def render_html(report: Report) -> str:
     report.sort()
     headline = headline_sentence(report)
     worst = report.worst_priority()
+    score = "&ndash;" if report.score is None else esc(report.score)
+    label = "not scored" if report.score is None else "posture / 100"
+    note = report.coverage_note()
+    partial = f'<p class="warnnote">{esc(note)}</p>' if note and note != headline else ""
 
     body = (
         '<div class="wrap">'
@@ -524,12 +549,12 @@ def render_html(report: Report) -> str:
         f"{esc(report.stats.files_scanned)} file(s), "
         f"{esc(report.stats.documents_parsed)} document(s)</p>"
         f'<p class="sub">Resources: {_resource_summary(report)}</p>'
-        "</header>"
+        "</header><main>"
         f'<section class="panel exec">'
-        f'<div class="score"><div class="num">{esc(report.posture_score)}</div>'
-        '<div class="lbl">posture / 100</div></div>'
+        f'<div class="score"><div class="num">{score}</div>'
+        f'<div class="lbl">{label}</div></div>'
         "<div>"
-        f'<p class="headline">{esc(headline)}</p>'
+        f'<p class="headline">{esc(headline)}</p>{partial}'
         f'<p class="muted">Highest priority finding: '
         f"{esc(worst.value) if worst else 'none'} &middot; "
         f"{len(report.findings)} finding(s) total</p>"
@@ -542,7 +567,7 @@ def render_html(report: Report) -> str:
         f"{_suppressed_section(report)}"
         f"{_warnings_section(report)}"
         f"{_methodology(report)}"
-        "<footer><p>Generated by Permtrail, an offline Kubernetes RBAC and pod-security "
+        "</main><footer><p>Generated by Permtrail, an offline Kubernetes RBAC and pod-security "
         "attack-path analyser. A clean scan is evidence, not proof.</p></footer>"
         "</div>"
     )

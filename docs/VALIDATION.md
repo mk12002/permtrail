@@ -30,7 +30,7 @@ Every row is the real API server agreeing with Permtrail:
   permissions not currently held."* Permtrail's hedge is exactly right — the
   primitive exists, but Kubernetes' built-in escalation prevention blocks it
   unless the subject already holds those rights.
-- **The conformance suite** — ten documented escalation primitives (create pods,
+- **The conformance suite** — nine documented escalation primitives (create pods,
   read secrets, impersonate, bind, patch bindings, approve CSRs, patch workloads,
   mint tokens, exec into pods) — each **allowed for the vulnerable subject and
   denied for its safe neighbor.** That second half is the false-positive guard:
@@ -50,6 +50,18 @@ The one escalation the harness probes — self-binding cluster-admin — is run 
 escalation prevention on the real server and then **discards the object**. Nothing
 is created, nothing is escalated. Permtrail never walks a path; neither does its
 test harness.
+
+## Three corrections checked for 0.2.0
+
+These were checked on 25 December 2026 against `kube-apiserver` 1.38.0 with RBAC
+turned on (the official envtest binaries). The harness below does not cover them.
+
+| Question | What the API server did |
+|---|---|
+| Does `create` on Pods, limited to `resourceNames: [x]`, create Pod `x`? | No. Both an ordinary create and server-side apply were forbidden. |
+| Does it with `patch` on the same name? | Only through server-side apply, and only for `x`. An ordinary create stayed forbidden. |
+| Can a certificate request for the standard client signer ask for the `system:masters` group? | No, it was refused. A request for another group was accepted. |
+| What can a validating webhook do with a Secret? | It received the value. When it answered with a patch, the server rejected the answer and stored the Secret unchanged. A mutating webhook's patch was applied. |
 
 ## Reproduce it
 

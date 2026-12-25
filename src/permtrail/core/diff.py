@@ -21,6 +21,10 @@ from permtrail.core.graph import PrivilegeGraph, is_critical_terminal
 from permtrail.core.models import Finding, NodeType, Path, Priority, Report
 
 
+def score_text(score: int | None) -> str:
+    return "not scored" if score is None else str(score)
+
+
 @dataclass
 class DiffReport:
     """What changed between a baseline scan and a candidate scan."""
@@ -42,12 +46,19 @@ class DiffReport:
     #: New paths covered by a suppression. Counted, so they are never invisible.
     accepted_paths: list[Path] = field(default_factory=list)
 
-    baseline_score: int = 100
-    candidate_score: int = 100
+    #: ``None`` when that side had nothing to score.
+    baseline_score: int | None = 100
+    candidate_score: int | None = 100
+    baseline_coverage: str = "complete"
+    candidate_coverage: str = "complete"
+    #: What the candidate scan could not analyze. Empty when it read everything.
+    candidate_note: str = ""
 
     @property
-    def score_delta(self) -> int:
-        """Positive means the change improved posture."""
+    def score_delta(self) -> int | None:
+        """Positive means the change improved posture. ``None`` without two scores."""
+        if self.candidate_score is None or self.baseline_score is None:
+            return None
         return self.candidate_score - self.baseline_score
 
     @property
@@ -81,7 +92,15 @@ class DiffReport:
         )
 
     def headline(self) -> str:
-        """One sentence for a pull-request comment."""
+        """One sentence for a pull-request comment, after any warning about unread input."""
+        notes = [self.candidate_note] if self.candidate_note else []
+        if self.baseline_coverage == "partial":
+            notes.append(
+                "The baseline was read only in part, so some of what is listed as new may not be."
+            )
+        return " ".join([*notes, self._change()])
+
+    def _change(self) -> str:
         new_critical = self.introduced_critical_paths
         if new_critical:
             shortest = min(new_critical, key=lambda p: p.sort_key)
@@ -129,6 +148,8 @@ class DiffReport:
                 "postureScoreBaseline": self.baseline_score,
                 "postureScoreCandidate": self.candidate_score,
                 "postureScoreDelta": self.score_delta,
+                "coverageBaseline": self.baseline_coverage,
+                "coverageCandidate": self.candidate_coverage,
                 "introducedPathCount": len(self.introduced_paths),
                 "introducedCriticalPathCount": len(self.introduced_critical_paths),
                 "resolvedPathCount": len(self.resolved_paths),
@@ -239,8 +260,11 @@ def compare(
         introduced_findings=introduced_findings,
         resolved_findings=resolved_findings,
         unchanged_finding_count=len(candidate_findings.keys() & baseline_findings.keys()),
-        baseline_score=baseline.posture_score,
-        candidate_score=candidate.posture_score,
+        baseline_score=baseline.score,
+        candidate_score=candidate.score,
+        baseline_coverage=baseline.coverage,
+        candidate_coverage=candidate.coverage,
+        candidate_note=candidate.coverage_note(),
     )
 
 

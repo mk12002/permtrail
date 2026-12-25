@@ -30,7 +30,8 @@ def main() -> None:
     )
     report = result.report
 
-    print(f"Posture score: {report.posture_score}/100")
+    # score is None when nothing could be analyzed; coverage_note() says why.
+    print(f"Posture score: {report.score}/100" if report.score is not None else report.coverage_note())
     print(f"Findings: {len(report.findings)}   Escalation paths: {len(report.paths)}\n")
 
     print("Findings (priority, rule, resource):")

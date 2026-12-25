@@ -63,7 +63,8 @@ always found; a budget limits only alternates. See
 assigns priority P0–P3 as a documented function of terminal criticality, path
 length, the rule's base priority, and confidence — an isolated misconfiguration
 ranks below the identical one provably on a chain — and computes the saturating
-0–100 posture score.
+0–100 posture score. The report shows no score when nothing was analyzed, and names the
+files it could not read (`coverage` and `unread` in the JSON).
 
 **Fix plan** — [`core/plan.py`](https://github.com/mk12002/permtrail/blob/main/src/permtrail/core/plan.py)
 picks the bindings that close the most routes, by running the analysis again

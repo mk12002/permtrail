@@ -41,8 +41,11 @@ about namespace labels, checks the rule directly for that reason.
 - **Subresources are distinct resources.** `pods` does not match `pods/exec`; a
   bare-`pods` grant does not silently confer exec.
 - **`resourceNames` narrows** where Kubernetes honors it (get/list/watch/
-  update/patch/delete) and is *ignored on `create`* — which Permtrail states,
-  because Kubernetes ignores it there too.
+  update/patch/delete, and subresources such as `pods/exec`). A named `create`
+  rule on a top-level resource permits nothing by itself: an ordinary create
+  request carries no name when it is authorised, so no listed name matches.
+  Permtrail reports such a rule only when the subject can also `patch` one of
+  those names, because server-side apply then creates the object by name.
 - **`bind` and `escalate` are different.** `bind` lifts the API server's
   privilege-escalation check for bindings, `escalate` for roles.
 - **Implicit groups.** Every ServiceAccount is in `system:serviceaccounts`,

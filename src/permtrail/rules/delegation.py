@@ -255,7 +255,7 @@ def e15_namespace_labels(ctx: AnalysisContext) -> None:
 def _creates_pods_in(ctx: AnalysisContext, subject: SubjectRef, namespace: str) -> bool:
     return any(
         other.namespace in (None, namespace)
-        and esc._matched_combos(other, esc.POD_SPAWNING_COMBOS)
+        and esc._matched_combos(ctx, other, esc.POD_SPAWNING_COMBOS)
         for other in ctx.rbac.grants_for(subject)
     )
 

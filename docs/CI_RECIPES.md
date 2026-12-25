@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: mk12002/permtrail@v0.1.0   # or pin the commit SHA
+      - uses: mk12002/permtrail@v0.2.0   # or pin the commit SHA
         with:
           path: manifests
           base-ref: ${{ github.base_ref }}
@@ -56,6 +56,7 @@ the job summary still work.
 | `fail-on-new-path` | `true` | The diff gate |
 | `fail-on` | `P0` | The gate for a full scan |
 | `config` | | [Suppressions and custom rules](CONFIGURATION.md). With `base-ref`, read from the base branch |
+| `require-complete` | `false` | Also fail when a manifest could not be read in full, or nothing was analyzed |
 | `sarif` | `false` | Upload to code scanning. Needs `security-events: write` |
 | `comment` | `false` | Comment on the pull request. Needs `pull-requests: write` |
 | `version` | | Install this PyPI version instead of the Action's own code |
@@ -154,15 +155,23 @@ Permtrail can see what admission control already blocks.
 
 ## GitLab CI
 
+Also in the repository as [`examples/gitlab-ci.yml`](https://github.com/mk12002/permtrail/blob/main/examples/gitlab-ci.yml).
+
 ```yaml
 permtrail:
-  image: python:3.12-slim
-  stage: test
+  image: python:3.12 # not -slim, which has no git
+  variables:
+    MANIFESTS: manifests
+  before_script:
+    - pip install --quiet permtrail==0.2.0
   script:
-    - pip install permtrail
-    - git fetch origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
-    - git worktree add /tmp/base "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
-    - permtrail diff /tmp/base . --fail-on-new-path
+    # The report to read. It does not fail the job; the second scan is the gate.
+    - permtrail scan "$MANIFESTS" --quiet
+    - git fetch --depth=1 origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+    - git worktree add --detach /tmp/base FETCH_HEAD
+    # A directory that this change adds does not exist on the target branch.
+    - mkdir -p "/tmp/base/$MANIFESTS"
+    - permtrail diff "/tmp/base/$MANIFESTS" "$MANIFESTS" --fail-on-new-path --require-complete
   artifacts:
     when: always
     paths: [permtrail-report/]
@@ -238,8 +247,10 @@ and an expiry date.
 **An existing codebase with many findings.** Use the diff gate, or a
 [baseline](CONFIGURATION.md#baselines).
 
-**A typo in the path passes silently.** Add `--strict`. It exits `2` when nothing
-was found or a file did not parse.
+**A typo in the path passes.** The result says that nothing was analyzed, but the job
+stays green. Add `--require-complete` (in the Action: `require-complete: "true"`). It
+finishes the report, then exits `1` when nothing was analyzed or a file could not be
+read in full. `--strict` stops with `2` instead.
 
 **A large monorepo is slow.** Scan the directory that changed:
 
@@ -263,10 +274,10 @@ permtrail scan ./manifests --namespace team-a --namespace team-a-staging
 | Code | Meaning |
 |---|---|
 | `0` | Clean, or below the gate threshold |
-| `1` | The gate tripped |
+| `1` | The gate tripped, or `--require-complete` found input that was not fully read |
 | `2` | Usage or configuration error, or input that `--strict` refuses |
 | `130` | Interrupted |
 
-Without `--strict`, a malformed manifest never fails a scan. It produces a warning plus a LOW
+Without `--require-complete` or `--strict`, a malformed manifest never fails a scan. It produces a warning plus a LOW
 finding (rule `L1`) and the scan continues, because a blind spot you are told
 about is better than a red build with no report.

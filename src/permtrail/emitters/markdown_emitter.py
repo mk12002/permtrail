@@ -11,7 +11,7 @@ from __future__ import annotations
 import html
 import re
 
-from permtrail.core.diff import DiffReport
+from permtrail.core.diff import DiffReport, score_text
 from permtrail.core.models import Finding, Path, Report
 from permtrail.core.redaction import redact_text
 from permtrail.emitters.json_emitter import headline_sentence
@@ -104,10 +104,14 @@ def render_markdown(report: Report) -> str:
     report.sort()
     counts = report.counts_by_priority()
     lines = [
-        f"## Permtrail: {report.posture_score}/100",
+        "## Permtrail: " + ("not scored" if report.score is None else f"{report.score}/100"),
         "",
         f"**{md(headline_sentence(report))}**",
         "",
+    ]
+    if report.coverage == "partial" and report.headline_path():
+        lines += [md(report.coverage_note()), ""]
+    lines += [
         " | ".join(counts),
         " | ".join("---" for _ in counts),
         " | ".join(str(n) for n in counts.values()),
@@ -129,19 +133,20 @@ def render_markdown(report: Report) -> str:
     lines += _findings("Findings", [(f.priority.value, f) for f in report.findings])
     if report.suppressed:
         lines += [f"{len(report.suppressed)} finding(s) suppressed by configuration.", ""]
-    lines += [f"> {md(w)}" for w in report.warnings]
+    lines += [f"> {md(w)}" for w in report.warnings if w != headline_sentence(report)]
     return "\n".join([*lines, "", *_footer(report.version)])
 
 
 def render_diff_markdown(result: DiffReport) -> str:
     delta = result.score_delta
-    change = "no change" if delta == 0 else f"{delta:+d}"
+    change = "" if delta is None else " (no change)" if delta == 0 else f" ({delta:+d})"
     lines = [
         "## Permtrail: what this change does to privilege",
         "",
         f"**{md(result.headline())}**",
         "",
-        f"Posture score: {result.baseline_score} to {result.candidate_score} ({change})",
+        f"Posture score: {score_text(result.baseline_score)} to "
+        f"{score_text(result.candidate_score)}{change}",
         "",
     ]
     lines += _paths("New escalation paths", result.introduced_paths)

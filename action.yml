@@ -37,6 +37,10 @@ inputs:
       the finding it introduces.
     required: false
     default: ""
+  require-complete:
+    description: "Also fail when a manifest could not be read in full, or nothing was analyzed."
+    required: false
+    default: "false"
   sarif:
     description: >-
       Upload findings to GitHub code scanning. Needs `security-events: write`.
@@ -70,6 +74,7 @@ runs:
         python-version: "3.12"
 
     - name: Install Permtrail
+      id: install
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
@@ -82,7 +87,7 @@ runs:
         else
           "$bin/python" -m pip install --quiet "$GITHUB_ACTION_PATH"
         fi
-        echo "PERMTRAIL=$bin/permtrail" >> "$GITHUB_ENV"
+        echo "permtrail=$bin/permtrail" >> "$GITHUB_OUTPUT"
 
     - name: Check out the base branch
       if: inputs.base-ref != ''
@@ -100,6 +105,7 @@ runs:
       id: gate
       shell: bash
       env:
+        PERMTRAIL: ${{ steps.install.outputs.permtrail }}
         TARGET: ${{ inputs.path }}
         BASE: ${{ inputs.base }}
         BASE_REF: ${{ inputs.base-ref }}
@@ -107,6 +113,7 @@ runs:
         FAIL_ON: ${{ inputs.fail-on }}
         FAIL_ON_NEW_PATH: ${{ inputs.fail-on-new-path }}
         SARIF: ${{ inputs.sarif }}
+        REQUIRE_COMPLETE: ${{ inputs.require-complete }}
       run: |
         out="$RUNNER_TEMP/permtrail-out"
         mkdir -p "$out"
@@ -130,13 +137,14 @@ runs:
         fi
 
         code=0
+        gate=()
+        [ "$REQUIRE_COMPLETE" != "true" ] || gate+=(--require-complete)
         if [ -n "$BASE" ]; then
-          gate=()
-          [ "$FAIL_ON_NEW_PATH" != "true" ] || gate=(--fail-on-new-path)
+          [ "$FAIL_ON_NEW_PATH" != "true" ] || gate+=(--fail-on-new-path)
           "$PERMTRAIL" diff "$BASE" "$TARGET" "${config[@]}" "${gate[@]}" --markdown \
             > "$out/summary.md" || code=$?
         else
-          "$PERMTRAIL" scan "$TARGET" "${config[@]}" --fail-on "$FAIL_ON" --format markdown --stdout \
+          "$PERMTRAIL" scan "$TARGET" "${config[@]}" --fail-on "$FAIL_ON" "${gate[@]}" --format markdown --stdout \
             > "$out/summary.md" || code=$?
         fi
         cat "$out/summary.md" >> "$GITHUB_STEP_SUMMARY"

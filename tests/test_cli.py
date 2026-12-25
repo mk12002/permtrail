@@ -291,10 +291,10 @@ def test_helm_template_is_skipped_with_guidance():
     assert "helm template" in warnings
 
 
-def test_empty_directory_is_a_clean_scan(tmp_path):
+def test_empty_directory_is_not_a_clean_scan(tmp_path):
     code, out, _ = run("scan", fixture_arg("empty"), "--out", str(tmp_path))
     assert code == EXIT_OK
-    assert "No findings" in out
+    assert "Nothing was analyzed" in out and "100/100" not in out
 
 
 def test_scanning_a_single_file_works():

@@ -3,7 +3,7 @@
 // Bump PERMTRAIL on each release; tests/test_space.py checks it.
 import { loadPyodide } from "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.mjs";
 
-const PERMTRAIL = "0.1.0";
+const PERMTRAIL = "0.2.0";
 
 async function start() {
   const py = await loadPyodide();

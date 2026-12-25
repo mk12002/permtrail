@@ -2,7 +2,7 @@
   "schema": "permtrail-report/1",
   "tool": {
     "name": "permtrail",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "mode": "offline static analysis of manifests; no cluster access"
   },
   "scan": {
@@ -26,7 +26,10 @@
       "graphNodes": 11,
       "graphEdges": 9,
       "traversalTruncated": false
-    }
+    },
+    "coverage": "complete",
+    "coverageNote": "",
+    "unread": []
   },
   "summary": {
     "postureScore": 59,
@@ -436,7 +439,7 @@
       "fingerprint": "E1:ServiceAccount/app/ci-runner",
       "ruleId": "E1",
       "title": "Pod creation permits ServiceAccount takeover",
-      "description": "ServiceAccount app/ci-runner can create pods namespace app via Role pod-creator via RoleBinding ci-runner-pods. That permission allows running a pod as any of 2 ServiceAccount(s) in scope, inheriting their permissions, and mounting any Secret in the same namespace.",
+      "description": "ServiceAccount app/ci-runner can create pods in namespace app via Role pod-creator via RoleBinding ci-runner-pods. That permission allows running a pod as any of 2 ServiceAccount(s) in scope, inheriting their permissions, and mounting any Secret in the same namespace.",
       "severity": "HIGH",
       "confidence": "HIGH",
       "priority": "P1",
@@ -591,7 +594,7 @@
       "defaultSeverity": "HIGH",
       "defaultConfidence": "HIGH",
       "remediation": "Scope pod-creation rights to a dedicated namespace containing only ServiceAccounts the subject is already allowed to be, or remove the grant and use a controller that creates workloads on the subject's behalf.",
-      "falsePositiveNote": "Legitimate for CI systems and operators. The escalation path, not the permission itself, is the finding. Note that Kubernetes ignores resourceNames on create requests, so a narrowed rule does not reduce this."
+      "falsePositiveNote": "Legitimate for CI systems and operators. The escalation path, not the permission itself, is the finding. A create rule narrowed by resourceNames is not reported on its own, because an ordinary create request carries no name to match."
     },
     {
       "id": "E2",
@@ -687,7 +690,7 @@
       "id": "E11",
       "family": "escalation",
       "title": "CertificateSigningRequest approval mints arbitrary identities",
-      "description": "A subject that can create a CertificateSigningRequest and approve it can obtain a client certificate for any username and any group - including the system:masters group, whose members bypass RBAC entirely.",
+      "description": "A subject that can create a CertificateSigningRequest and approve it can obtain a client certificate for almost any username and group. Kubernetes refuses the system:masters group for the standard client signer, but not other identities that are bound to cluster-admin.",
       "defaultSeverity": "CRITICAL",
       "defaultConfidence": "HIGH",
       "remediation": "Separate creation from approval, and restrict the approval grant to the specific signers a controller must handle using resourceNames on signers.",
@@ -697,7 +700,7 @@
       "id": "E12",
       "family": "escalation",
       "title": "Admission control write intercepts every API request",
-      "description": "A MutatingWebhookConfiguration is consulted on every matching write to the API server, and may rewrite the object; a MutatingAdmissionPolicy does the same from inside the API server. A subject that can create or modify one can read every Secret as it is written and inject changes into any resource, including RBAC.",
+      "description": "A MutatingWebhookConfiguration is consulted on every matching write to the API server, and may rewrite the object; a MutatingAdmissionPolicy does the same from inside the API server. A subject that can create or modify one can read every Secret as it is written and inject changes into any resource, including RBAC. A ValidatingWebhookConfiguration can only read and reject, so on its own it is HIGH and leads to Secrets, not to cluster-admin.",
       "defaultSeverity": "CRITICAL",
       "defaultConfidence": "HIGH",
       "remediation": "Remove webhook-configuration write access from workload identities. Where a controller must manage its own webhook, narrow the rule with resourceNames to that one configuration.",

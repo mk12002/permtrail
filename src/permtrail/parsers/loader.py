@@ -102,6 +102,8 @@ class LoadResult:
     findings: list[Finding] = field(default_factory=list)
     files_scanned: int = 0
     documents_failed: int = 0
+    #: Files that were not read, or only in part, in scan order.
+    unread: list[str] = field(default_factory=list)
 
 
 # --------------------------------------------------------------------------
@@ -428,13 +430,16 @@ def load_documents(
             # size check below would not catch it.
             if not stat.S_ISREG(info.st_mode):
                 result.warnings.append(f"{rel}: skipped, not a regular file")
+                result.unread.append(rel)
                 continue
             if info.st_size > max_bytes:
                 result.warnings.append(f"{rel}: skipped, larger than {max_bytes} bytes")
+                result.unread.append(rel)
                 continue
             text = decode(path.read_bytes())
         except OSError as exc:
             result.warnings.append(f"{rel}: unreadable ({exc.strerror or exc})")
+            result.unread.append(rel)
             continue
 
         # Parse first, diagnose second.
@@ -460,6 +465,7 @@ def load_documents(
                 docs = fallback
             else:
                 result.documents_failed += 1
+                result.unread.append(rel)
                 # One bad document must not take its neighbours with it.
                 docs = _salvage(parser, text)
                 message = _first_line(str(exc))
@@ -483,6 +489,8 @@ def load_documents(
                     # constantly through embedded dashboards and alert rules.
                     if not template_reported:
                         template_reported = True
+                        if rel not in result.unread:
+                            result.unread.append(rel)
                         result.warnings.append(
                             f"{rel}: contains unrendered Helm template markers in resource "
                             "identities; those documents were skipped. Render the chart first "

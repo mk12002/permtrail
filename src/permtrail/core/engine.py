@@ -66,6 +66,7 @@ def scan(options: ScanOptions) -> ScanResult:
             f"Stopped after {loader.DEFAULT_MAX_FILES} files. Everything after that was not read, "
             "so scan a smaller directory or several in turn."
         )
+        loaded.unread.append(f"everything after the first {loader.DEFAULT_MAX_FILES} files")
     return analyse(loaded, options)
 
 
@@ -148,12 +149,10 @@ def analyse(loaded: loader.LoadResult, options: ScanOptions) -> ScanResult:
         max_depth=options.analysis.max_depth,
         source_prefix=_source_prefix(options.target),
         custom_rules=options.custom_rules,
+        unread=list(loaded.unread),
     )
-    if not documents:
-        report.warnings.append(
-            "No Kubernetes resources were found in the scan path, so this result says nothing "
-            "about any cluster. Check the path, or render the chart first (helm template)."
-        )
+    if report.coverage == "none" and not report.unread:
+        report.warnings.append(report.coverage_note())
     if graph.truncated:
         report.warnings.append(
             "The search for alternate paths hit its budget. The shortest path from every subject "

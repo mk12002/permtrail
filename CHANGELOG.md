@@ -6,8 +6,52 @@ All notable changes to Permtrail are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-26
+
+Three rules follow Kubernetes more closely, and results are shown more honestly and briefly.
+
+### Changed
+
+- **A result that analyzed nothing no longer scores 100/100.** An empty folder, a wrong path,
+  or a file that could not be read is now shown as "not scored", with the reason. When only
+  part of the input could be read, the result says "Partial result" and names the files. In the
+  JSON report, `postureScore` is `null` in these cases, and `scan.coverage`, `scan.coverageNote`
+  and `scan.unread` are new. Default exit codes do not change.
+- **Shorter terminal output.** `scan` lists each escalation path on one line, grouped by the
+  binding that completes it. `--verbose` explains every step, as before. `paths` and `diff`
+  explain a step once instead of repeating it for every path that uses it.
+- `paths`, `fix` and `graph` now print the warnings about unread input that `scan` prints.
+- `--strict` also refuses files that were skipped because they are too large or unreadable.
+
+### Fixed
+
+- **False positive: `create` rules with `resourceNames`.** 0.1.0 treated them as unrestricted. The API server
+  does the opposite: an ordinary create request carries no name, so no listed name matches and the request is
+  denied. Such a rule now counts only when the subject can also `patch` one of those names, because
+  server-side apply creates objects by name.
+- **False positive: validating webhooks.** Write access to `validatingwebhookconfigurations` alone was reported
+  as a CRITICAL path to cluster-admin. A validating webhook can read and reject objects, not change them, so it
+  is now HIGH, with MEDIUM confidence and a path to Secrets.
+- **E11** no longer names `system:masters` as the example. Kubernetes refuses that group for the standard client
+  signer. The risk stays, because other identities bound to cluster-admin are accepted.
+  These three were checked against a real Kubernetes 1.38.0 API server; see [docs/VALIDATION.md](docs/VALIDATION.md).
+- The validation page counted ten conformance primitives. There are nine.
+- The HTML report has readable contrast in light and dark mode, fits a phone, works with
+  a keyboard and a screen reader, and prints cleanly.
+- The GitLab recipe used an image without Git and kept a report that it never wrote.
+- The GitHub Action's description fits the Marketplace limit, so the Action can be listed there.
+
+### Security
+
+- The container base image is pinned by digest.
+- The release workflow signs where and how the files were built, and attaches that to the GitHub release.
+
 ### Added
 
+- **`--require-complete`** on every command that reads manifests, and as an input of the
+  Action: finish the report, then exit `1` when something was not read or nothing was analyzed.
+- A mistyped command suggests the nearest one.
+- `examples/gitlab-ci.yml`.
 - **A browser demo** (`space/`): paste manifests and read the real report without
   installing anything. The released package runs inside the page, and nothing is uploaded.
 
@@ -396,5 +440,6 @@ A dedicated security pass on the untrusted-input surface, with 26 new tests in
 - Conjunctive escalations (E11, E14) are collapsed into a single edge whose
   justification names both preconditions, rather than modelled as hyperedges.
 
-[Unreleased]: https://github.com/mk12002/permtrail/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/mk12002/permtrail/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/mk12002/permtrail/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/mk12002/permtrail/releases/tag/v0.1.0

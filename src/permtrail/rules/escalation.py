@@ -8,8 +8,11 @@ escalation path a human cannot follow step by step is a defect, not a finding.
 Two semantics worth stating explicitly, because getting them wrong is how these
 tools lose trust:
 
-* Kubernetes **ignores ``resourceNames`` on create requests**. A ``create pods``
-  rule narrowed by name is not narrowed at all, and E1/E2 treat it accordingly.
+* A **``create`` rule narrowed by ``resourceNames`` grants nothing on its own**. An
+  ordinary create request carries no object name when it is authorised, so no
+  listed name can match it. The exception is server-side apply, which names the
+  object and needs ``patch`` as well. Subresources such as ``pods/exec`` always
+  carry a name. ``_create_is_usable`` applies this to every rule.
 * Kubernetes' **privilege-escalation prevention** stops a subject granting
   permissions it does not already hold, unless it also holds ``escalate``. E6
   and E7 lower their confidence and say so in the justification when
@@ -204,7 +207,26 @@ def target_matters(ctx: AnalysisContext, target: Any) -> bool:
     return ctx.leads_somewhere(target)
 
 
+def _create_is_usable(ctx: AnalysisContext, grant: Grant, resource: str, group: str) -> bool:
+    """Can a ``create`` grant narrowed by ``resourceNames`` create anything?
+
+    The API server compares the listed names with the name in the request, which
+    is empty for a plain create. Server-side apply sends a patch that names the
+    object, and is authorised for ``patch`` and ``create`` under that name.
+    """
+    if not grant.rule.is_narrowed or "/" in resource:
+        return True
+    names = set(grant.rule.resource_names)
+    return any(
+        other.namespace in (None, grant.namespace)
+        and other.matches("patch", resource, group)
+        and (not other.rule.is_narrowed or not names.isdisjoint(other.rule.resource_names))
+        for other in ctx.rbac.grants_for(grant.subject)
+    )
+
+
 def _matched_combos(
+    ctx: AnalysisContext,
     grant: Grant, combos: Sequence[tuple[str, str, str]]
 ) -> list[tuple[str, str, str]]:
     """Combos this grant permits *in its own scope*.
@@ -213,7 +235,12 @@ def _matched_combos(
     ``Grant.rule.matches``, so the namespaced-binding-cannot-reach-a-
     cluster-scoped-resource rule is enforced for every escalation rule at once.
     """
-    return [c for c in combos if grant.matches(c[0], c[1], c[2])]
+    return [
+        (verb, resource, group)
+        for verb, resource, group in combos
+        if grant.matches(verb, resource, group)
+        and (verb != "create" or _create_is_usable(ctx, grant, resource, group))
+    ]
 
 
 def _grants_matching(
@@ -227,7 +254,7 @@ def _grants_matching(
     for grant in ctx.rbac.grants:
         if not ctx.grant_in_scope(grant):
             continue
-        matched = _matched_combos(grant, combos)
+        matched = _matched_combos(ctx, grant, combos)
         if matched:
             results.append((grant, matched))
     results.sort(
@@ -290,7 +317,9 @@ def _can_write(
     verbs: Sequence[str] = WRITE_VERBS,
 ) -> bool:
     return any(
-        _applies_to(other, grant, cluster) and other.rule.matches(verb, resource, RBAC_GROUP)
+        _applies_to(other, grant, cluster)
+        and other.rule.matches(verb, resource, RBAC_GROUP)
+        and (verb != "create" or _create_is_usable(ctx, other, resource, RBAC_GROUP))
         for other in ctx.rbac.grants_for(grant.subject)
         for verb in verbs
     )
@@ -599,8 +628,9 @@ def e1_pod_creation(ctx: AnalysisContext) -> None:
         narrowed_note: tuple[str, ...] = ()
         if grant.rule.is_narrowed:
             narrowed_note = (
-                "This rule sets resourceNames, but Kubernetes ignores resourceNames on create "
-                "requests, so the grant is not actually narrowed.",
+                "This rule sets resourceNames, which blocks an ordinary create request. The "
+                "subject can also patch these names, and server-side apply creates an object "
+                "that way, with any ServiceAccount in its specification.",
             )
 
         ctx.add_finding(
@@ -681,7 +711,7 @@ def e2_node_breach(ctx: AnalysisContext) -> None:
         scope_text = (
             "cluster-wide"
             if grant.cluster_wide
-            else f"namespace {grant.namespace}"
+            else f"in namespace {grant.namespace}"
         )
         absence = ctx.admission.absence_note(unenforced)
         ctx.add_edge(
@@ -1495,8 +1525,10 @@ def e11_csr_approval(ctx: AnalysisContext) -> None:
                     f"{grant.subject.label()} can {permission} {grant.scope_label()}, granted by "
                     f"{grant.provenance()}. An approved CertificateSigningRequest is signed by "
                     "the cluster CA, and the certificate's subject fields become the client's "
-                    "username and groups. Approving a request that names the system:masters "
-                    "group yields a credential that bypasses RBAC entirely. " + precondition
+                    "username and groups. The standard client signer refuses the system:masters "
+                    "group, but accepts any other name, so a request for an identity that is "
+                    "already bound to cluster-admin (such as the kubeadm:cluster-admins group) "
+                    "yields its credential. " + precondition
                 ),
                 confidence=confidence,
                 evidence=grant.evidence,
@@ -1526,6 +1558,55 @@ def e11_csr_approval(ctx: AnalysisContext) -> None:
 # --------------------------------------------------------------------------
 
 
+#: Webhook kinds that can read and reject objects but not change them.
+_READ_ONLY_WEBHOOKS = {"validatingwebhookconfigurations"}
+
+
+def _validating_webhook_only(
+    ctx: AnalysisContext, grant: Grant, matched: Sequence[tuple[str, str, str]]
+) -> None:
+    """A validating webhook sees every Secret as it is written. It cannot rewrite anything."""
+    permission = _describe_permission(matched)
+    limits = (
+        "A ValidatingWebhookConfiguration can read and reject objects but not change them, so "
+        "Permtrail derives a path to Secrets and none to cluster-admin."
+    )
+    ctx.add_edge(
+        Edge(
+            source=grant.subject.to_node(),
+            target=NodeRef.secret(ALL_SECRETS, None),
+            edge_type=EdgeType.CAN_READ_SECRET,
+            justification=(
+                f"{grant.subject.label()} can {permission} {grant.scope_label()}, granted by "
+                f"{grant.provenance()}. The API server sends each matching object to the webhook "
+                "before storing it, so a webhook on Secrets receives every Secret that is created "
+                "or updated from then on. Secrets that nobody writes again stay hidden. Carrying "
+                "this out also requires a service the API server can reach."
+            ),
+            confidence=Confidence.MEDIUM,
+            evidence=grant.evidence,
+            rule_id="E12",
+        )
+    )
+    ctx.add_finding(
+        catalog.rule("E12").finding(
+            resource_kind=grant.subject.kind,
+            resource_name=grant.subject.name,
+            resource_namespace=grant.subject.namespace,
+            evidence=grant.evidence,
+            severity=Severity.HIGH,
+            confidence=Confidence.MEDIUM,
+            description=(
+                f"{grant.subject.label()} can {permission} {grant.scope_label()} via "
+                f"{grant.provenance()}. {limits}"
+            ),
+            node=grant.subject.to_node(),
+            cluster_scoped=True,
+            details=(f"Grant: {grant.rule.describe()}", limits, *_fix_hint(grant)),
+        )
+    )
+
+
 def e12_admission_webhooks(ctx: AnalysisContext) -> None:
     spec = catalog.rule("E12")
     admin_node = NodeRef.cluster_admin()
@@ -1533,6 +1614,9 @@ def e12_admission_webhooks(ctx: AnalysisContext) -> None:
         subject_node = grant.subject.to_node()
         permission = _describe_permission(matched)
         narrowed = grant.rule.is_narrowed
+        if {resource for _, resource, _ in matched} <= _READ_ONLY_WEBHOOKS:
+            _validating_webhook_only(ctx, grant, matched)
+            continue
         if {resource for _, resource, _ in matched} == {"mutatingadmissionpolicies"}:
             mechanism = (
                 "A MutatingAdmissionPolicy rewrites objects inside the API server on their way "

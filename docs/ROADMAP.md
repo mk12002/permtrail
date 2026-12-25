@@ -19,6 +19,10 @@ review-time, files-only, explainable analyzer, and nothing here changes that.
 Kept short, so the ledger stays about what remains. See
 [CHANGELOG.md](https://github.com/mk12002/permtrail/blob/main/CHANGELOG.md) for detail.
 
+- **A result that analyzed nothing is "not scored"**, partial results name the unread
+  files, and `--require-complete` fails on both. (`tests/test_coverage_status.py`.)
+- **Report accessibility:** contrast, phone width, keyboard and print.
+  (`tests/test_report_accessibility.py`.)
 - **Built-in roles, implicit groups and undeclared accounts are resolved.** A binding
   to `cluster-admin` or `edit` used to lead nowhere unless a manifest defined the
   role. (`tests/test_conformance.py`.)

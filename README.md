@@ -82,7 +82,7 @@ With Docker (offline, non-root; mount your manifests read-only):
 
 ```bash
 docker run --rm --network none -v "$PWD/manifests:/work:ro" \
-  ghcr.io/mk12002/permtrail:0.1.0 scan /work --format sarif --stdout
+  ghcr.io/mk12002/permtrail:0.2.0 scan /work --format sarif --stdout
 ```
 
 Requires Python 3.11+. One runtime dependency: `ruamel.yaml`, for line numbers.
@@ -92,6 +92,9 @@ Requires Python 3.11+. One runtime dependency: `ruamel.yaml`, for line numbers.
 ```bash
 # Scan a manifest tree; writes a self-contained HTML report
 permtrail scan ./manifests
+
+# The same, with every step explained in the terminal
+permtrail scan ./manifests --verbose
 
 # Every format at once
 permtrail scan ./manifests --format all --out ./permtrail-report
@@ -263,7 +266,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: mk12002/permtrail@v0.1.0   # or pin the commit SHA
+      - uses: mk12002/permtrail@v0.2.0   # or pin the commit SHA
         with:
           path: manifests
           base-ref: ${{ github.base_ref }}
@@ -335,6 +338,7 @@ permtrail scan <path>
     --namespace NS                   repeatable; restrict scope
     --ignore-system                  skip system: subjects (default on)
     --no-ignore-system               include them
+    --verbose                        explain every step of each path
     --quiet / --stdout / --no-gitignore
 
 permtrail paths <path> --from SUBJECT --to {cluster-admin,node,secrets,cloud,any}
@@ -354,8 +358,10 @@ it talks to a provider you configure (never to a cluster), and it never changes 
 finding or an exit code.
 
 `scan`, `diff` and `rules` take `--config FILE`. Every command that reads manifests
-takes `--strict`, which exits `2` when a file did not parse or nothing was found,
-so a wrong path cannot pass as a clean result.
+takes `--require-complete`, which finishes the report and then exits `1` when a file
+could not be read in full or nothing was analyzed, so a wrong path cannot pass as a
+clean result. `--strict` stops with `2` instead. Without either, such a result is
+labelled as partial or not scored, and the exit code does not change.
 
 Exit codes: `0` clean, `1` gate tripped, `2` usage or configuration error.
 
@@ -386,8 +392,8 @@ it.
 | E8 | `update`/`patch` workload controllers → run as their SA | HIGH |
 | E9 | `create serviceaccounts/token` → mint another identity's token | HIGH |
 | E10 | `nodes/proxy`, even with only `get` → the kubelet API → every pod on the node | CRITICAL |
-| E11 | Create + approve a CSR → a client cert for any user or group | CRITICAL |
-| E12 | Write admission webhooks or a MutatingAdmissionPolicy → rewrite every object admitted | CRITICAL |
+| E11 | Create + approve a CSR → a client cert for almost any user or group | CRITICAL |
+| E12 | Write admission webhooks or a MutatingAdmissionPolicy → rewrite every object admitted (validating webhooks only: read every Secret written, HIGH) | CRITICAL |
 | E13 | Write the provider's identity-mapping ConfigMap in `kube-system` | CRITICAL |
 | E14 | `create persistentvolumes` → a hostPath PV → the node filesystem | HIGH |
 | E15 | `update`/`patch namespaces` → remove the pod-security label | MEDIUM |
@@ -536,7 +542,8 @@ Read these before you rely on a clean scan. They are in the report too, and in
    graph is an ordinary digraph, so it collapses these into one edge whose
    justification names both preconditions and whose confidence reflects whether
    both were found. A hypergraph would model it exactly; this does not.
-6. **A clean scan is evidence, not proof.**
+6. **A clean scan is evidence, not proof.** An empty folder or an unreadable file is not
+   a clean scan: the result then says "not scored" or "Partial result".
 7. **Real-chart paths are short and often inherent.** Calibrated against 9 real
    public Helm charts (374 manifests), most paths are 1–2 hops, and many are
    admission controllers that legitimately need the permission. Permtrail names and

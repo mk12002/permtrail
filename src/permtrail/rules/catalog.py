@@ -92,8 +92,8 @@ ESCALATION_RULES: tuple[RuleSpec, ...] = (
         "the subject is already allowed to be, or remove the grant and use a controller that "
         "creates workloads on the subject's behalf.",
         "Legitimate for CI systems and operators. The escalation path, not the permission "
-        "itself, is the finding. Note that Kubernetes ignores resourceNames on create "
-        "requests, so a narrowed rule does not reduce this.",
+        "itself, is the finding. A create rule narrowed by resourceNames is not reported on "
+        "its own, because an ordinary create request carries no name to match.",
     ),
     _spec(
         "E2",
@@ -237,8 +237,9 @@ ESCALATION_RULES: tuple[RuleSpec, ...] = (
         "escalation",
         "CertificateSigningRequest approval mints arbitrary identities",
         "A subject that can create a CertificateSigningRequest and approve it can obtain a "
-        "client certificate for any username and any group - including the system:masters "
-        "group, whose members bypass RBAC entirely.",
+        "client certificate for almost any username and group. Kubernetes refuses the "
+        "system:masters group for the standard client signer, but not other identities that "
+        "are bound to cluster-admin.",
         Severity.CRITICAL,
         Confidence.HIGH,
         "Separate creation from approval, and restrict the approval grant to the specific "
@@ -253,7 +254,9 @@ ESCALATION_RULES: tuple[RuleSpec, ...] = (
         "A MutatingWebhookConfiguration is consulted on every matching write to the API "
         "server, and may rewrite the object; a MutatingAdmissionPolicy does the same from "
         "inside the API server. A subject that can create or modify one can read "
-        "every Secret as it is written and inject changes into any resource, including RBAC.",
+        "every Secret as it is written and inject changes into any resource, including RBAC. "
+        "A ValidatingWebhookConfiguration can only read and reject, so on its own it is HIGH "
+        "and leads to Secrets, not to cluster-admin.",
         Severity.CRITICAL,
         Confidence.HIGH,
         "Remove webhook-configuration write access from workload identities. Where a "

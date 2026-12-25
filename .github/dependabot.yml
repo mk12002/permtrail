@@ -5,6 +5,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7 # most bad releases are caught within days
     open-pull-requests-limit: 5
     labels: ["dependencies"]
     commit-message:
@@ -16,6 +18,17 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7 # most bad releases are caught within days
     labels: ["dependencies", "ci"]
     commit-message:
       prefix: "ci"
+
+  # The base image is pinned by digest; this keeps the digest current.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7 # most bad releases are caught within days
+    labels: ["dependencies"]

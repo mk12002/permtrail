@@ -108,6 +108,9 @@ def build_digest(report: Mapping[str, Any]) -> dict[str, Any]:
         if isinstance(report.get("scan"), Mapping)
         else None,
         "postureScore": summary.get("postureScore"),
+        "coverage": report["scan"].get("coverage")
+        if isinstance(report.get("scan"), Mapping)
+        else None,
         "headline": summary.get("headlineSentence"),
         "counts": {
             "findings": summary.get("findingCount"),

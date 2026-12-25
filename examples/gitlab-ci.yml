@@ -1,0 +1,22 @@
+# Example: block a merge request that opens a new Kubernetes escalation path, on GitLab.
+# Copy this job into .gitlab-ci.yml. The report is kept as a job artifact.
+
+permtrail:
+  image: python:3.12 # not -slim, which has no git
+  variables:
+    MANIFESTS: manifests
+  before_script:
+    - pip install --quiet permtrail==0.2.0
+  script:
+    # The report to read. It does not fail the job; the second scan is the gate.
+    - permtrail scan "$MANIFESTS" --quiet
+    - git fetch --depth=1 origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+    - git worktree add --detach /tmp/base FETCH_HEAD
+    # A directory that this change adds does not exist on the target branch.
+    - mkdir -p "/tmp/base/$MANIFESTS"
+    - permtrail diff "/tmp/base/$MANIFESTS" "$MANIFESTS" --fail-on-new-path --require-complete
+  artifacts:
+    when: always
+    paths: [permtrail-report/]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"

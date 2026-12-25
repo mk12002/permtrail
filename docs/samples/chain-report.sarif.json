@@ -6,8 +6,8 @@
       "tool": {
         "driver": {
           "name": "Permtrail",
-          "version": "0.1.0",
-          "semanticVersion": "0.1.0",
+          "version": "0.2.0",
+          "semanticVersion": "0.2.0",
           "informationUri": "https://github.com/mk12002/permtrail",
           "rules": [
             {
@@ -20,8 +20,8 @@
                 "text": "A subject that can create pods (directly, or through a workload controller) in a namespace can specify any serviceAccountName in that namespace. The scheduled pod mounts that account's API token, so the permission is equivalent to 'become any ServiceAccount here'."
               },
               "help": {
-                "text": "A subject that can create pods (directly, or through a workload controller) in a namespace can specify any serviceAccountName in that namespace. The scheduled pod mounts that account's API token, so the permission is equivalent to 'become any ServiceAccount here'.\n\nRemediation: Scope pod-creation rights to a dedicated namespace containing only ServiceAccounts the subject is already allowed to be, or remove the grant and use a controller that creates workloads on the subject's behalf.\n\nFalse positives: Legitimate for CI systems and operators. The escalation path, not the permission itself, is the finding. Note that Kubernetes ignores resourceNames on create requests, so a narrowed rule does not reduce this.",
-                "markdown": "A subject that can create pods (directly, or through a workload controller) in a namespace can specify any serviceAccountName in that namespace. The scheduled pod mounts that account's API token, so the permission is equivalent to 'become any ServiceAccount here'.\n\n**Remediation.** Scope pod-creation rights to a dedicated namespace containing only ServiceAccounts the subject is already allowed to be, or remove the grant and use a controller that creates workloads on the subject's behalf.\n\n**False positives.** Legitimate for CI systems and operators. The escalation path, not the permission itself, is the finding. Note that Kubernetes ignores resourceNames on create requests, so a narrowed rule does not reduce this."
+                "text": "A subject that can create pods (directly, or through a workload controller) in a namespace can specify any serviceAccountName in that namespace. The scheduled pod mounts that account's API token, so the permission is equivalent to 'become any ServiceAccount here'.\n\nRemediation: Scope pod-creation rights to a dedicated namespace containing only ServiceAccounts the subject is already allowed to be, or remove the grant and use a controller that creates workloads on the subject's behalf.\n\nFalse positives: Legitimate for CI systems and operators. The escalation path, not the permission itself, is the finding. A create rule narrowed by resourceNames is not reported on its own, because an ordinary create request carries no name to match.",
+                "markdown": "A subject that can create pods (directly, or through a workload controller) in a namespace can specify any serviceAccountName in that namespace. The scheduled pod mounts that account's API token, so the permission is equivalent to 'become any ServiceAccount here'.\n\n**Remediation.** Scope pod-creation rights to a dedicated namespace containing only ServiceAccounts the subject is already allowed to be, or remove the grant and use a controller that creates workloads on the subject's behalf.\n\n**False positives.** Legitimate for CI systems and operators. The escalation path, not the permission itself, is the finding. A create rule narrowed by resourceNames is not reported on its own, because an ordinary create request carries no name to match."
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -297,11 +297,11 @@
                 "text": "CertificateSigningRequest approval mints arbitrary identities"
               },
               "fullDescription": {
-                "text": "A subject that can create a CertificateSigningRequest and approve it can obtain a client certificate for any username and any group - including the system:masters group, whose members bypass RBAC entirely."
+                "text": "A subject that can create a CertificateSigningRequest and approve it can obtain a client certificate for almost any username and group. Kubernetes refuses the system:masters group for the standard client signer, but not other identities that are bound to cluster-admin."
               },
               "help": {
-                "text": "A subject that can create a CertificateSigningRequest and approve it can obtain a client certificate for any username and any group - including the system:masters group, whose members bypass RBAC entirely.\n\nRemediation: Separate creation from approval, and restrict the approval grant to the specific signers a controller must handle using resourceNames on signers.\n\nFalse positives: Certificate controllers and node-bootstrap components legitimately hold parts of this. Confidence is lowered when only one half of the create/approve pair is present.",
-                "markdown": "A subject that can create a CertificateSigningRequest and approve it can obtain a client certificate for any username and any group - including the system:masters group, whose members bypass RBAC entirely.\n\n**Remediation.** Separate creation from approval, and restrict the approval grant to the specific signers a controller must handle using resourceNames on signers.\n\n**False positives.** Certificate controllers and node-bootstrap components legitimately hold parts of this. Confidence is lowered when only one half of the create/approve pair is present."
+                "text": "A subject that can create a CertificateSigningRequest and approve it can obtain a client certificate for almost any username and group. Kubernetes refuses the system:masters group for the standard client signer, but not other identities that are bound to cluster-admin.\n\nRemediation: Separate creation from approval, and restrict the approval grant to the specific signers a controller must handle using resourceNames on signers.\n\nFalse positives: Certificate controllers and node-bootstrap components legitimately hold parts of this. Confidence is lowered when only one half of the create/approve pair is present.",
+                "markdown": "A subject that can create a CertificateSigningRequest and approve it can obtain a client certificate for almost any username and group. Kubernetes refuses the system:masters group for the standard client signer, but not other identities that are bound to cluster-admin.\n\n**Remediation.** Separate creation from approval, and restrict the approval grant to the specific signers a controller must handle using resourceNames on signers.\n\n**False positives.** Certificate controllers and node-bootstrap components legitimately hold parts of this. Confidence is lowered when only one half of the create/approve pair is present."
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -325,11 +325,11 @@
                 "text": "Admission control write intercepts every API request"
               },
               "fullDescription": {
-                "text": "A MutatingWebhookConfiguration is consulted on every matching write to the API server, and may rewrite the object; a MutatingAdmissionPolicy does the same from inside the API server. A subject that can create or modify one can read every Secret as it is written and inject changes into any resource, including RBAC."
+                "text": "A MutatingWebhookConfiguration is consulted on every matching write to the API server, and may rewrite the object; a MutatingAdmissionPolicy does the same from inside the API server. A subject that can create or modify one can read every Secret as it is written and inject changes into any resource, including RBAC. A ValidatingWebhookConfiguration can only read and reject, so on its own it is HIGH and leads to Secrets, not to cluster-admin."
               },
               "help": {
-                "text": "A MutatingWebhookConfiguration is consulted on every matching write to the API server, and may rewrite the object; a MutatingAdmissionPolicy does the same from inside the API server. A subject that can create or modify one can read every Secret as it is written and inject changes into any resource, including RBAC.\n\nRemediation: Remove webhook-configuration write access from workload identities. Where a controller must manage its own webhook, narrow the rule with resourceNames to that one configuration.\n\nFalse positives: Cert-manager, service meshes and operator frameworks legitimately manage their own webhook configurations; a rule narrowed by resourceNames is much weaker evidence.",
-                "markdown": "A MutatingWebhookConfiguration is consulted on every matching write to the API server, and may rewrite the object; a MutatingAdmissionPolicy does the same from inside the API server. A subject that can create or modify one can read every Secret as it is written and inject changes into any resource, including RBAC.\n\n**Remediation.** Remove webhook-configuration write access from workload identities. Where a controller must manage its own webhook, narrow the rule with resourceNames to that one configuration.\n\n**False positives.** Cert-manager, service meshes and operator frameworks legitimately manage their own webhook configurations; a rule narrowed by resourceNames is much weaker evidence."
+                "text": "A MutatingWebhookConfiguration is consulted on every matching write to the API server, and may rewrite the object; a MutatingAdmissionPolicy does the same from inside the API server. A subject that can create or modify one can read every Secret as it is written and inject changes into any resource, including RBAC. A ValidatingWebhookConfiguration can only read and reject, so on its own it is HIGH and leads to Secrets, not to cluster-admin.\n\nRemediation: Remove webhook-configuration write access from workload identities. Where a controller must manage its own webhook, narrow the rule with resourceNames to that one configuration.\n\nFalse positives: Cert-manager, service meshes and operator frameworks legitimately manage their own webhook configurations; a rule narrowed by resourceNames is much weaker evidence.",
+                "markdown": "A MutatingWebhookConfiguration is consulted on every matching write to the API server, and may rewrite the object; a MutatingAdmissionPolicy does the same from inside the API server. A subject that can create or modify one can read every Secret as it is written and inject changes into any resource, including RBAC. A ValidatingWebhookConfiguration can only read and reject, so on its own it is HIGH and leads to Secrets, not to cluster-admin.\n\n**Remediation.** Remove webhook-configuration write access from workload identities. Where a controller must manage its own webhook, narrow the rule with resourceNames to that one configuration.\n\n**False positives.** Cert-manager, service meshes and operator frameworks legitimately manage their own webhook configurations; a rule narrowed by resourceNames is much weaker evidence."
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -1024,6 +1024,7 @@
       "invocations": [
         {
           "executionSuccessful": true,
+          "toolExecutionNotifications": [],
           "commandLine": "permtrail scan tests/fixtures/chain",
           "endTimeUtc": "2026-01-01T00:00:00Z"
         }
@@ -1133,7 +1134,7 @@
           "ruleId": "E1",
           "level": "error",
           "message": {
-            "text": "[P1] Pod creation permits ServiceAccount takeover: ServiceAccount app/ci-runner can create pods namespace app via Role pod-creator via RoleBinding ci-runner-pods. That permission allows running a pod as any of 2 ServiceAccount(s) in scope, inheriting their permissions, and mounting any Secret in the same namespace. This resource is on an escalation path: ServiceAccount app/ci-runner -\u003e ServiceAccount app/debugger -\u003e Deployment core/controller -\u003e ServiceAccount core/controller-sa -\u003e cluster-admin. (4 steps to cluster-admin.)"
+            "text": "[P1] Pod creation permits ServiceAccount takeover: ServiceAccount app/ci-runner can create pods in namespace app via Role pod-creator via RoleBinding ci-runner-pods. That permission allows running a pod as any of 2 ServiceAccount(s) in scope, inheriting their permissions, and mounting any Secret in the same namespace. This resource is on an escalation path: ServiceAccount app/ci-runner -\u003e ServiceAccount app/debugger -\u003e Deployment core/controller -\u003e ServiceAccount core/controller-sa -\u003e cluster-admin. (4 steps to cluster-admin.)"
           },
           "locations": [
             {
@@ -1759,6 +1760,7 @@
       ],
       "properties": {
         "postureScore": 59,
+        "coverage": "complete",
         "postureFormula": "score = round(100 / (1 + penalty/100)), where penalty is the sum of: per critical-terminal path, 30 points at 1-2 hops, 18 at 3-4, 10 at 5+, scaled by confidence (HIGH 1.0 / MEDIUM 0.7 / LOW 0.4) and halved when the terminal is namespace-scoped; paths after the 5 highest-penalty ones count at 25%. Plus per finding: P0 10, P1 5, P2 2, P3 0.5. The curve saturates rather than clamping, so a comprehensively compromised cluster scores in the low teens rather than flat zero - which keeps the score useful for tracking whether remediation is working.",
         "criticalPathCount": 3,
         "assumptions": [

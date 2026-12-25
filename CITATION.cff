@@ -24,8 +24,8 @@ identifiers:
   - type: doi
     value: "10.5281/zenodo.25443912"
     description: "Version 0.1.0"
-version: "0.1.0"
-date-released: "2026-12-20"
+version: "0.2.0"
+date-released: "2026-12-26"
 keywords:
   - kubernetes
   - rbac
