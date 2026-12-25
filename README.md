@@ -3,20 +3,24 @@
 **A Kubernetes RBAC and pod-security attack-path analyzer. It reads your
 manifests and tells you who can become cluster-admin, and how.**
 
-[![CI](https://github.com/mk12002/permtrail/actions/workflows/ci.yml/badge.svg)](https://github.com/mk12002/permtrail/actions/workflows/ci.yml)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
-[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-green)](LICENSE)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25443911.svg)](https://doi.org/10.5281/zenodo.25443911)
 [![PyPI](https://img.shields.io/pypi/v/permtrail)](https://pypi.org/project/permtrail/)
-[![Docker](https://img.shields.io/badge/docker-ghcr.io-blue)](https://github.com/mk12002/permtrail/pkgs/container/permtrail)
-[![Docs](https://img.shields.io/badge/docs-website-blue)](https://mk12002.github.io/permtrail/)
+[![CI](https://github.com/mk12002/permtrail/actions/workflows/ci.yml/badge.svg)](https://github.com/mk12002/permtrail/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/mk12002/permtrail/badge)](https://scorecard.dev/viewer/?uri=github.com/mk12002/permtrail)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25443911.svg)](https://doi.org/10.5281/zenodo.25443911)
 
-**[Try it in your browser](https://huggingface.co/spaces/mk12002/permtrail)**: nothing to install, and your
-manifests are never uploaded.
+**[Documentation](https://mk12002.github.io/permtrail/)** ·
+**[Evidence](docs/benchmarks/index.md)** ·
+**[Try it in your browser](https://huggingface.co/spaces/mk12002/permtrail)** ·
+[Use it in CI](#use-it-in-ci) ·
+[Security](SECURITY.md)
+
+The browser demo needs no install, and your manifests are never uploaded.
 
 Permtrail's analysis is **offline**. It reads files — a manifest directory, `helm
 template` output, or a `kubectl get -o yaml` export. It never uses a kubeconfig,
-never calls an API server, and makes no network request while it analyses. That
+never calls an API server, and makes no network request while it analyzes. That
 is both a safety property and the reason its output is deterministic enough to
 gate a merge on.
 
@@ -37,8 +41,6 @@ gate a merge on.
   <img src="docs/images/demo.svg" alt="Animated terminal: permtrail paths traces a ServiceAccount to cluster-admin in four steps, each with a plain-English reason and file:line evidence." width="100%">
 </p>
 
----
-
 ## The problem, in three sentences
 
 Kubernetes RBAC grants compose in ways nobody reviews for. `create pods` in a
@@ -46,8 +48,6 @@ namespace is not "can start a pod" — it is **"can become any ServiceAccount in
 this namespace"**, because a pod specification names the account it runs as.
 Escalation is therefore a *graph* problem, not a checklist problem, and a linter
 that examines one Role at a time can never see it.
-
----
 
 ## What it produces
 
@@ -60,8 +60,6 @@ them, and together they are a route from a CI token to the whole cluster.**
 
 Permtrail explains each hop, cites a file and a line, and tells you which rule to
 delete.
-
----
 
 ## Install
 
@@ -128,8 +126,6 @@ permtrail scan cluster.yaml
 If your repository holds several environments, scan one at a time. When two files
 define the same role differently, Permtrail assumes the rules of both and warns you.
 
----
-
 ## The worked example
 
 The chain in the diagram above comes from
@@ -172,15 +168,13 @@ HTML report:
   <img src="docs/images/report-html.png" alt="Permtrail's self-contained HTML report: posture score 59/100, the headline path, and each escalation path drawn as a node diagram with a per-edge justification and file:line evidence" width="100%">
 </p>
 
----
-
 ## Proven against a live cluster
 
 The claim at the heart of the tool — "this identity can really do this" — is
 checked against Kubernetes' own authorizer, not asserted. The harness
 [`tools/validate_against_cluster.sh`](tools/validate_against_cluster.sh) applies
 the fixtures to a throwaway cluster and, for every edge Permtrail reports, asks
-`kubectl auth can-i` whether it truly holds — and whether the safe neighbour is
+`kubectl auth can-i` whether it truly holds — and whether the safe neighbor is
 truly denied. **25 checks, 0 failures:**
 
 <p align="center">
@@ -192,8 +186,6 @@ account lacks the `bind` verb, and a server-side dry-run (which creates nothing)
 shows the API server really does block it with *"attempting to grant RBAC
 permissions not currently held."* Reproduce it on kind, minikube or k3s in two
 minutes — full method in [`docs/VALIDATION.md`](docs/VALIDATION.md).
-
----
 
 ## Scoring: paths change priority
 
@@ -236,8 +228,6 @@ in the low teens, not a flat zero — so the number stays useful for tracking
 whether a fix actually helped. No weights are hidden. (An earlier linear version
 clamped six of nine real charts to 0; see [`docs/CALIBRATION.md`](docs/CALIBRATION.md).)
 
----
-
 ## Where to start: the fix plan
 
 Forty paths usually have a handful of causes. `permtrail fix` finds them:
@@ -256,9 +246,7 @@ without that binding. Counting the paths that mention a binding would overstate
 the result, because a route with a second way round is not closed by removing the
 first. The top steps are also in every `permtrail scan` report.
 
----
-
-## In CI: the diff gate
+## Use it in CI
 
 A live-cluster scanner tells you what is already deployed. By then the change has
 shipped. Permtrail compares the base branch against the pull request:
@@ -334,8 +322,6 @@ not raise the posture score. Permtrail never discovers the file by itself, becau
 a pull request could then silence the finding it introduces. Reference:
 [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md).
 
----
-
 ## Commands
 
 ```
@@ -379,8 +365,6 @@ BloodHound CE.
 
 `--from` accepts whichever spelling you have to hand: `ci-runner`,
 `app/ci-runner`, or `system:serviceaccount:app:ci-runner`.
-
----
 
 ## The rule set
 
@@ -427,53 +411,6 @@ priority when the workload's ServiceAccount is on a path.
 egress. **Hygiene (H1–H5)** wildcards, cluster-admin bindings, default
 ServiceAccount use, dangling bindings, anonymous grants.
 
----
-
-## Limitations
-
-Read these before you rely on a clean scan. They are in the report too, and in
-[`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md).
-
-1. **Manifests are not a cluster.** RBAC that exists in your cluster but not in
-   the files you scanned is invisible to Permtrail. If you scan one directory of a
-   repository, bindings defined elsewhere do not exist as far as it is concerned.
-2. **Admission enforcement is assumed absent unless it is in the input.** Permtrail
-   parses `pod-security.kubernetes.io/enforce` labels, Kyverno policies (mode and
-   target) and Gatekeeper Constraints, and silences E2 only where they *provably*
-   block both privileged pods and `hostPath` mounts. Audit mode, or blocking only
-   one of the two, is not enough. It still cannot see a webhook deployed outside the
-   scanned files, does not resolve label selectors in those policies, and does not
-   evaluate CEL `ValidatingAdmissionPolicy`; those are the false-negative-safe
-   direction (E2 keeps firing). Rule E2's MEDIUM confidence exists for exactly
-   this reason, the assumption is printed in every report, and the scope limits
-   are logged in [`docs/ROADMAP.md`](docs/ROADMAP.md).
-3. **Built-in roles are the upstream defaults.** Permtrail uses the rules shipped
-   with Kubernetes 1.36. If your manifests define a role with the same name, yours
-   wins; if someone edited `edit` by hand in the cluster, only an export shows it.
-   Aggregated ClusterRoles are resolved from the provided manifests.
-4. **Paths are permission-derived possibility, not observed activity.** Permtrail
-   reports the path. It never walks it, and it contains no code that could.
-5. **Conjunctions are approximated.** Some escalations need two permissions at
-   once (E11 needs create *and* approve; E14 needs a PV *and* a pod). Permtrail's
-   graph is an ordinary digraph, so it collapses these into one edge whose
-   justification names both preconditions and whose confidence reflects whether
-   both were found. A hypergraph would model it exactly; this does not.
-6. **A clean scan is evidence, not proof.**
-7. **Real-chart paths are short and often inherent.** Calibrated against 9 real
-   public Helm charts (374 manifests), most paths are 1–2 hops, and many are
-   admission controllers that legitimately need the permission. Permtrail names and
-   explains the route; whether to act is your call. See
-   [`docs/CALIBRATION.md`](docs/CALIBRATION.md).
-
-8. **Custom-resource and cloud paths stop at what manifests say.** E16 does not
-   read Argo CD project restrictions, and C1 does not know what a cloud role may
-   do.
-
-Permtrail belongs *upstream* of admission control, not instead of it. Kyverno and
-Gatekeeper stop a deployment; Permtrail is a report that helps you review one.
-
----
-
 ## How it compares
 
 | | Offline / pre-merge | Attack paths | Cross-linkage | Per-edge justification |
@@ -484,7 +421,7 @@ Gatekeeper stop a deployment; Permtrail is a report that helps you review one.
 | KubeHound | no (live cluster) | yes, 26 edge types | partial | via Gremlin queries |
 | rbac-police | partial (collected JSON) | no, per-identity | no | policy descriptions |
 | KubiScan | no (live cluster) | no | no | no |
-| rbac-tool | no (live cluster) | visualisation only | no | no |
+| rbac-tool | no (live cluster) | visualization only | no | no |
 | Trivy / Checkov / kube-score | yes | no | no | n/a |
 
 [kubesplaining](https://github.com/0hardik1/kubesplaining) is the closest
@@ -506,8 +443,6 @@ one at a time. Permtrail found 72 escalation paths on the same input, including
 <p align="center">
   <img src="docs/images/three-facts.svg" alt="9 real Helm charts scanned. 0 RBAC findings from a popular linter. 72 escalation paths found by Permtrail." width="90%">
 </p>
-
----
 
 ## How it works
 
@@ -572,32 +507,54 @@ Two design decisions worth knowing:
 
 Determinism is tested across every format, including path ordering.
 
----
+## Limitations
 
-## Contributing
+Read these before you rely on a clean scan. They are in the report too, and in
+[`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md).
 
-[`CONTRIBUTING.md`](CONTRIBUTING.md) covers adding an escalation rule, adding a
-parser kind, and the **inert-fixture law** — fixtures are genuinely
-misconfigured *declarative manifests*, never exploit tooling, enforced by
-[`tests/test_inertness.py`](tests/test_inertness.py) on every commit.
+1. **Manifests are not a cluster.** RBAC that exists in your cluster but not in
+   the files you scanned is invisible to Permtrail. If you scan one directory of a
+   repository, bindings defined elsewhere do not exist as far as it is concerned.
+2. **Admission enforcement is assumed absent unless it is in the input.** Permtrail
+   parses `pod-security.kubernetes.io/enforce` labels, Kyverno policies (mode and
+   target) and Gatekeeper Constraints, and silences E2 only where they *provably*
+   block both privileged pods and `hostPath` mounts. Audit mode, or blocking only
+   one of the two, is not enough. It still cannot see a webhook deployed outside the
+   scanned files, does not resolve label selectors in those policies, and does not
+   evaluate CEL `ValidatingAdmissionPolicy`; those are the false-negative-safe
+   direction (E2 keeps firing). Rule E2's MEDIUM confidence exists for exactly
+   this reason, the assumption is printed in every report, and the scope limits
+   are logged in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+3. **Built-in roles are the upstream defaults.** Permtrail uses the rules shipped
+   with Kubernetes 1.36. If your manifests define a role with the same name, yours
+   wins; if someone edited `edit` by hand in the cluster, only an export shows it.
+   Aggregated ClusterRoles are resolved from the provided manifests.
+4. **Paths are permission-derived possibility, not observed activity.** Permtrail
+   reports the path. It never walks it, and it contains no code that could.
+5. **Conjunctions are approximated.** Some escalations need two permissions at
+   once (E11 needs create *and* approve; E14 needs a PV *and* a pod). Permtrail's
+   graph is an ordinary digraph, so it collapses these into one edge whose
+   justification names both preconditions and whose confidence reflects whether
+   both were found. A hypergraph would model it exactly; this does not.
+6. **A clean scan is evidence, not proof.**
+7. **Real-chart paths are short and often inherent.** Calibrated against 9 real
+   public Helm charts (374 manifests), most paths are 1–2 hops, and many are
+   admission controllers that legitimately need the permission. Permtrail names and
+   explains the route; whether to act is your call. See
+   [`docs/CALIBRATION.md`](docs/CALIBRATION.md).
 
-```bash
-pip install -e ".[dev]"
-pytest
-ruff check . && mypy src/permtrail
-python tools/generate_docs_assets.py     # after changing report rendering
-```
+8. **Custom-resource and cloud paths stop at what manifests say.** E16 does not
+   read Argo CD project restrictions, and C1 does not know what a cloud role may
+   do.
 
-Good first issues: add an escalation rule, add a controller kind to
-`POD_SPEC_PATHS`, or improve a false-positive note.
-
-The [escalation conformance suite](tests/fixtures/conformance/README.md) pairs each
-risk in the Kubernetes RBAC good-practices page with a safe neighbour that must
-stay silent. It is tool-neutral: point any analyser at it.
-
----
+Permtrail belongs *upstream* of admission control, not instead of it. Kyverno and
+Gatekeeper stop a deployment; Permtrail is a report that helps you review one.
 
 ## Security
+
+Report a vulnerability in Permtrail privately through
+[GitHub's private reporting](https://github.com/mk12002/permtrail/security/advisories/new), never in a public issue.
+The policy is in [SECURITY.md](SECURITY.md).
 
 Permtrail reads untrusted input, so its own hardening is part of the job. Each
 guarantee below is enforced by a test in
@@ -616,20 +573,17 @@ guarantee below is enforced by a test in
   proven non-backtracking.
 - **No report injection.** Every user value is HTML-escaped in HTML/SVG; JSON and
   SARIF unicode-escape `< > &` so they are safe even embedded in a web UI; Markdown
-  output neutralises links, images, HTML and `@mentions`.
+  output neutralizes links, images, HTML and `@mentions`.
 - **Secrets never leak.** Parsers never read Secret `data`/`stringData`; output is
   scrubbed of tokens and base64 blobs as a second layer.
 - **No path escape.** Directory symlinks are not followed; non-regular files are
   skipped; writes go only to the chosen `--out` directory.
 
-Full detail in [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md); reporting policy in
-[`SECURITY.md`](SECURITY.md).
+Full detail in [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md).
 
 If you find an escalation path in a real project's shipped manifests, **disclose
 it privately to those maintainers**. Do not publish an exploit and do not name a
-project on an unverified finding.
-
----
+project on an unverified finding. Permtrail reports escalation paths. It never walks them.
 
 ## Documentation
 
@@ -653,17 +607,31 @@ project on an unverified finding.
 The same docs are easier to read at <https://mk12002.github.io/permtrail/>. Published versions and
 their notes are on the [releases page](https://github.com/mk12002/permtrail/releases).
 
-## Citing Permtrail
+## Contributing
 
-Metadata for citation lives in [`CITATION.cff`](CITATION.cff) — GitHub renders a
-**Cite this repository** button from it. Each tagged release is archived on
-Zenodo. The DOI below always resolves to the latest version; to cite
-0.1.0 exactly, use [10.5281/zenodo.25443912](https://doi.org/10.5281/zenodo.25443912).
+[`CONTRIBUTING.md`](CONTRIBUTING.md) covers adding an escalation rule, adding a
+parser kind, and the **inert-fixture law** — fixtures are genuinely
+misconfigured *declarative manifests*, never exploit tooling, enforced by
+[`tests/test_inertness.py`](tests/test_inertness.py) on every commit.
 
+```bash
+pip install -e ".[dev]"
+pytest
+ruff check . && mypy src/permtrail
+python tools/generate_docs_assets.py     # after changing report rendering
 ```
-Kumar, M. Permtrail: a Kubernetes RBAC and pod-security attack-path analyzer.
-Zenodo. https://doi.org/10.5281/zenodo.25443911
-```
+
+Good first issues: add an escalation rule, add a controller kind to
+`POD_SPEC_PATHS`, or improve a false-positive note.
+
+The [escalation conformance suite](tests/fixtures/conformance/README.md) pairs each
+risk in the Kubernetes RBAC good-practices page with a safe neighbor that must
+stay silent. It is tool-neutral: point any analyzer at it.
+
+## Citation
+
+If you use Permtrail in research or tooling, please cite it. GitHub's **Cite this repository** button
+reads [CITATION.cff](CITATION.cff). This DOI always resolves to the latest version:
 
 ```bibtex
 @software{kumar_permtrail,
@@ -693,7 +661,8 @@ a GitHub Action, and the Apache-2.0 license.
 
 ## Author and license
 
-Created and maintained by [Mohit Kumar](https://github.com/mk12002) (ORCID [0009-0001-6632-4193](https://orcid.org/0009-0001-6632-4193)).
-Apache-2.0. See [LICENSE](LICENSE).
+Created and maintained by [Mohit Kumar](https://github.com/mk12002)
+(ORCID [0009-0001-6632-4193](https://orcid.org/0009-0001-6632-4193)).
 
-Permtrail reports escalation paths. It never walks them.
+Licensed under [Apache-2.0](LICENSE). If you redistribute it, keep the [LICENSE](LICENSE) and
+[NOTICE](NOTICE) files.

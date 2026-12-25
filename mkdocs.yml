@@ -2,8 +2,10 @@ site_name: Permtrail
 site_description: Kubernetes RBAC and pod-security attack-path analyzer — offline, deterministic, explainable.
 site_url: https://mk12002.github.io/permtrail/
 repo_url: https://github.com/mk12002/permtrail
+edit_uri: edit/main/docs/
 repo_name: mk12002/permtrail
-copyright: Apache-2.0
+site_author: Mohit Kumar
+copyright: Copyright &copy; 2026 Mohit Kumar · Apache-2.0
 
 docs_dir: docs
 
@@ -14,7 +16,14 @@ exclude_docs: |
 
 theme:
   name: material
+  icon:
+    logo: material/graph-outline
+    repo: fontawesome/brands/github
   palette:
+    - media: "(prefers-color-scheme)"
+      toggle:
+        icon: material/brightness-auto
+        name: Follow system
     - media: "(prefers-color-scheme: light)"
       scheme: default
       primary: indigo
@@ -30,11 +39,16 @@ theme:
         icon: material/weather-sunny
         name: Switch to light mode
   features:
+    - navigation.instant
+    - navigation.tracking
     - navigation.sections
     - navigation.top
+    - toc.follow
     - content.code.copy
+    - content.code.annotate
+    - content.action.edit
     - search.suggest
-    - toc.integrate
+    - search.highlight
 
 markdown_extensions:
   - admonition

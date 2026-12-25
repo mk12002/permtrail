@@ -101,7 +101,7 @@ the report leads with the fix plan: one binding accounts for 8 of those 12.
    and Prometheus alert annotations containing `{{ $labels.pod }}`. An earlier
    version searched the raw file text for `{{` and skipped the whole file,
    discarding **122 documents including 5 ClusterRoles and 2 webhook configs**,
-   then reported a perfect posture of 100. A clean score on an unanalysed file is
+   then reported a perfect posture of 100. A clean score on an unanalyzed file is
    the most dangerous failure a security tool can have. Fixed: template detection
    now looks only at whether a resource's *identity* (kind/name/namespace) parsed
    as a scalar — an unrendered template never does, a real manifest always does.
@@ -131,12 +131,12 @@ pods one at a time. Permtrail found 72 escalation paths on the same input.
 ## Why this matters more than test coverage
 
 Kubernetes configuration generates enormous finding counts if you lint
-everything. Permtrail's defence is path-based prioritisation — the top of the
+everything. Permtrail's defense is path-based prioritization — the top of the
 report is meant to be the part worth reading. That claim is only true if:
 
 1. **P0 is rare and always real.** A P0 that turns out to be routine teaches the
    team to skip P0s, and then the gate is decoration.
-2. **The hardened baseline generalises.** `tests/fixtures/hardened/` scores 100.
+2. **The hardened baseline generalizes.** `tests/fixtures/hardened/` scores 100.
    A genuinely well-configured third-party chart should score high too. If it
    does not, a rule is too broad.
 3. **Confidence bands mean something.** MEDIUM should correspond to a

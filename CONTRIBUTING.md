@@ -115,7 +115,7 @@ ServiceAccounts are worth becoming.
 - **The justification must stand alone.** It is printed verbatim in every
   report. Name the mechanism, not just the verb. An `Edge` with a blank
   justification raises at construction — that is deliberate.
-- **Honour `resourceNames`.** If narrowing genuinely reduces the grant, check
+- **Honor `resourceNames`.** If narrowing genuinely reduces the grant, check
   `grant.rule.is_narrowed` and target only the named objects. If Kubernetes
   ignores narrowing for your verb (as it does for `create`), say so in the
   finding's details, as E1 does.
@@ -183,7 +183,7 @@ cross-linkage — starts working immediately. Add one workload of that kind to
 Kinds Permtrail does not model are counted and skipped, never guessed at. To model
 a new one:
 
-1. Parse it in the relevant `parsers/` module into a normalised dataclass that
+1. Parse it in the relevant `parsers/` module into a normalized dataclass that
    carries an `Evidence`.
 2. Add the kind to `KNOWN_KINDS` in `src/permtrail/core/engine.py` so it stops being
    reported as unknown.

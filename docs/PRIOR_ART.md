@@ -9,12 +9,12 @@ honestly: where a competitor is stronger, that is written down.
 
 ## The landscape
 
-| Tool | Input | Model | Output | Licence |
+| Tool | Input | Model | Output | License |
 |---|---|---|---|---|
 | **[KubeHound](https://kubehound.io/)** (Datadog) | Live cluster (API server collector) | Attack graph, 26 edge types, JanusGraph | Gremlin queries, Jupyter notebooks | Apache-2.0 |
 | **[rbac-police](https://github.com/PaloAltoNetworks/rbac-police)** (Palo Alto) | Live cluster or collected JSON | 22 Rego policies over effective permissions | JSON / table | Apache-2.0 |
-| **[KubiScan](https://github.com/cyberark/KubiScan)** (CyberArk) | Live cluster | Risky-permission catalogue | CLI tables | GPL-3.0 |
-| **[rbac-tool](https://github.com/alcideio/rbac-tool)** (Alcide / Rapid7) | Live cluster | Permission visualisation, policy generation | HTML graph, generated YAML | Apache-2.0 |
+| **[KubiScan](https://github.com/cyberark/KubiScan)** (CyberArk) | Live cluster | Risky-permission catalog | CLI tables | GPL-3.0 |
+| **[rbac-tool](https://github.com/alcideio/rbac-tool)** (Alcide / Rapid7) | Live cluster | Permission visualization, policy generation | HTML graph, generated YAML | Apache-2.0 |
 | **[Trivy](https://trivy.dev/) / [Checkov](https://www.checkov.io/) / [kube-score](https://kube-score.com/)** | Manifests | Per-resource rule checks | SARIF / JSON / text | Apache-2.0 |
 | **[Kyverno](https://kyverno.io/) / [Gatekeeper](https://open-policy-agent.github.io/gatekeeper/)** | Live cluster (admission) | Policy enforcement | Admission decisions | Apache-2.0 |
 | **[kubesplaining](https://github.com/0hardik1/kubesplaining)** | Live cluster, or a saved snapshot | Multi-hop paths, 112 rules, snapshot diff | HTML / JSON / CSV / SARIF | Apache-2.0 |
@@ -98,7 +98,7 @@ that the question Permtrail answers is one the others do not.
 - **Kyverno and Gatekeeper actually stop the deployment.** Permtrail is a report;
   admission control is a control. Permtrail's honest position is that it belongs
   *upstream* of them, not instead of them.
-- **Trivy has enormous rule coverage** across images, IaC, licences and SBOMs.
+- **Trivy has enormous rule coverage** across images, IaC, licenses and SBOMs.
   Permtrail does one thing.
 
 ---
@@ -127,7 +127,7 @@ against the API reference — not borrowed detection logic.
 - **KubeFence: Security Hardening of the Kubernetes Attack Surface**
   ([arXiv:2504.11126](https://arxiv.org/abs/2504.11126)) models over-privileged
   users and insider threat as a hardening problem over the API surface. Permtrail's
-  posture score and path-based prioritisation share its premise: the useful unit
+  posture score and path-based prioritization share its premise: the useful unit
   of analysis is *reachable capability*, not the count of misconfigurations.
 - **Breaking the Bulkhead: Cross-Namespace Reference Vulnerabilities in
   Kubernetes Operators** ([arXiv:2507.03387](https://arxiv.org/abs/2507.03387))
@@ -138,14 +138,14 @@ against the API reference — not borrowed detection logic.
 - **Scalable Privilege Analysis for Multi-Cloud Big Data Platforms: A Hypergraph
   Approach** ([arXiv:2511.15837](https://arxiv.org/abs/2511.15837)) argues for
   hypergraph representation where a single privilege depends on a *conjunction*
-  of grants. Permtrail's graph is an ordinary digraph, which is a real modelling
+  of grants. Permtrail's graph is an ordinary digraph, which is a real modeling
   limitation: an edge requiring two permissions at once (E11's create + approve,
   E14's PV create + pod create) is currently collapsed into one edge with a
   justification that names both preconditions. That is honest but less precise
   than a hyperedge, and it is recorded as a known limitation rather than hidden.
 
-Permtrail does not claim to be the only offline path analyser. Its claim is
-narrower: **a deterministic, manifest-only analyser whose every edge is justified,
+Permtrail does not claim to be the only offline path analyzer. Its claim is
+narrower: **a deterministic, manifest-only analyzer whose every edge is justified,
 whose merge gate reports only what a change introduces, and whose suggested fixes
 are verified by re-analysis.** Most ingredients exist elsewhere and are credited
 above.

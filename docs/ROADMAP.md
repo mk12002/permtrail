@@ -33,8 +33,8 @@ Kept short, so the ledger stays about what remains. See
   Constraints in `deny` mode, or a `pod-security.kubernetes.io/enforce` label.
   Audit-mode and unrelated policies no longer create a false negative, and a
   Kyverno policy's `match`/`exclude` namespaces (and Gatekeeper
-  `excludedNamespaces`) are honoured. (`tests/test_admission.py`.)
-- **Remediation synthesis.** Every escalation finding now carries a labelled
+  `excludedNamespaces`) are honored. (`tests/test_admission.py`.)
+- **Remediation synthesis.** Every escalation finding now carries a labeled
   least-privilege *suggestion* — a narrowed rule for a wildcard or an
   un-`resourceNames`'d read, a removal for an RBAC write — in
   `permtrail/rules/remediation.py`. (`tests/test_remediation.py`.)
@@ -112,7 +112,7 @@ vs unrelated), and most of *scope* well. What remains:
 E11 (create *and* approve a CSR) and E14 (create a hostPath PersistentVolume
 *and* cause a pod to bind it) are genuine *conjunctions*: two preconditions that
 must both hold. The privilege graph is an ordinary directed graph, so each is
-modelled as one edge whose justification names both preconditions, rather than
+modeled as one edge whose justification names both preconditions, rather than
 as a hyperedge with two tails. The finding is correct and the justification is
 complete; what is approximated is the *graph shape*, which matters only if you
 consume the raw edge list expecting hyperedge semantics. Confidence is lowered
@@ -151,19 +151,19 @@ pre-1.24. Noted in E4's false-positive note.
 
 ### Remediation synthesis — first cut shipped; the complete-Role case remains
 
-Every escalation finding now carries a labelled least-privilege *suggestion*
+Every escalation finding now carries a labeled least-privilege *suggestion*
 (`permtrail/rules/remediation.py`): a narrowed rule for a wildcard or an
 un-`resourceNames`'d read, a removal for an RBAC write. What it does **not** yet
 do is emit the *complete minimal Role* that keeps the workload working — that
 needs the workload's real usage, which the manifests only partially reveal, so it
-stays a suggestion clearly labelled "a starting point, not a drop-in," never an
-auto-applied change. Closing the gap fully means modelling observed usage, which
+stays a suggestion clearly labeled "a starting point, not a drop-in," never an
+auto-applied change. Closing the gap fully means modeling observed usage, which
 is a live-data problem outside the offline boundary.
 
 ### Custom rules that add edges
 
 [Custom rules](CONFIGURATION.md) match permissions and report findings. They cannot
-add an edge to the graph, so an organisation's own operator cannot yet be taught
+add an edge to the graph, so an organization's own operator cannot yet be taught
 to Permtrail the way E16 knows Tekton and Argo CD.
 
 ### Deeper cloud and GitOps context

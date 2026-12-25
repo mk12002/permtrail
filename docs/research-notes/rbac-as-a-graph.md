@@ -59,6 +59,6 @@ for RBAC-escalation detection.
 
 - A **general permission-delta** for the escalation-prevention check (currently
   computed only for the cluster-admin case).
-- **Hyperedge** modelling for conjunctive escalations (E11/E14), presently
+- **Hyperedge** modeling for conjunctive escalations (E11/E14), presently
   collapsed to single edges with both preconditions named.
 - Growing the calibration corpus toward a **published false-positive rate**.

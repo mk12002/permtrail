@@ -15,7 +15,7 @@ Please report privately, not in a public issue:
 - email the maintainers (see the repository's contact).
 
 Include a proof of concept if you can — a minimal manifest that triggers the
-behaviour is ideal, since everything Permtrail does is reproducible offline.
+behavior is ideal, since everything Permtrail does is reproducible offline.
 
 We aim to acknowledge within a few days and to ship a fix or mitigation before
 any public disclosure. Coordinated disclosure is welcome and credited.
@@ -36,7 +36,7 @@ any public disclosure. Coordinated disclosure is welcome and credited.
 - **A false positive or false negative in the analysis.** Those are correctness
   issues — valuable, but file them as normal issues. See the honest limitations
   in the [README](README.md#limitations).
-- **Findings Permtrail reports about a third party's chart.** Permtrail analysing a
+- **Findings Permtrail reports about a third party's chart.** Permtrail analyzing a
   public Helm chart and reporting a path is the tool working as intended. If you
   believe a *real* deployed cluster is exploitable, disclose to **that project's**
   maintainers, never here — see below.

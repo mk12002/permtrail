@@ -36,7 +36,7 @@ rendered with Helm 3.16.3. Permtrail's numbers are from December 2026, on the sa
 chart versions rendered with Helm 3.19.2; the other two tools were not re-run. checkov must be pointed at input on the **same drive** as its
 working directory — a cross-drive `relpath` raises before it scans (this is what
 produced the "0 resources" result in the earlier draft of this page; it was a
-tooling artefact, not a checkov limitation).
+tooling artifact, not a checkov limitation).
 
 ---
 

@@ -25,12 +25,12 @@ for every step.
 - **Suppressions with reasons and expiry, custom rules in YAML, and baselines.**
 - **Admission-aware.** E2 (pod-creation → node breach) is silenced only by an
   admission policy Permtrail can *prove* blocks privileged pods and `hostPath` mounts —
-  Kyverno policies in `Enforce` mode (honouring `match`/`exclude` namespaces),
+  Kyverno policies in `Enforce` mode (honoring `match`/`exclude` namespaces),
   Gatekeeper Constraints in `deny` mode, or a
   `pod-security.kubernetes.io/enforce` label.
 - **Path-aware scoring** and a saturating posture score (0–100) from a published,
   integer-only formula, printed in every report.
-- **Remediation synthesis.** Every escalation finding carries a labelled
+- **Remediation synthesis.** Every escalation finding carries a labeled
   least-privilege suggestion — a narrowed rule for a wildcard or an
   un-`resourceNames`'d read, a removal for an RBAC write.
 - **Outputs:** canonical JSON, self-contained HTML (inline SVG, no JavaScript, no
@@ -48,7 +48,7 @@ for every step.
 ## Guarantees, enforced by tests
 
 - **The engine runs offline** — no kubeconfig, no API-server call, no network while
-  it analyses, enforced by an AST check over every engine module plus a CI job that
+  it analyzes, enforced by an AST check over every engine module plus a CI job that
   scans with every socket blocked. The one networked feature, the opt-in `explain`
   command, is isolated in its own subpackage; a test proves it is the only code that
   can open a socket, that it talks to an AI provider and never to a cluster, and
@@ -61,14 +61,14 @@ for every step.
 ## Evidence
 
 **Proven against a live Kubernetes authorizer.** Every edge Permtrail reports is
-cross-checked against `kubectl auth can-i` on a real cluster, and each safe-neighbour
+cross-checked against `kubectl auth can-i` on a real cluster, and each safe-neighbor
 fixture is confirmed denied — **25 checks, all passing**, including the namespace
 scope boundary and the MEDIUM-confidence calibration (verified with a server-side
 dry-run that creates nothing). The check is scripted and runs in CI on every change.
 See [`docs/VALIDATION.md`](https://github.com/mk12002/permtrail/blob/v0.1.0/docs/VALIDATION.md).
 
 A 22-case conformance suite covers the risks in the Kubernetes RBAC good-practices
-page, each with a safe neighbour that must stay silent.
+page, each with a safe neighbor that must stay silent.
 
 Calibrated against **nine real public Helm charts** (374 rendered manifests): 224
 findings, 65 P0, 72 escalation paths, posture range 13–93. Head-to-head against
@@ -106,7 +106,7 @@ permtrail diff ./base ./pr --fail-on-new-path
 
 Stated honestly in [`docs/ROADMAP.md`](https://github.com/mk12002/permtrail/blob/v0.1.0/docs/ROADMAP.md): admission `namespaceSelector`
 and CEL `ValidatingAdmissionPolicy` are not evaluated; conjunctive escalations
-(E11/E14) are modelled as single edges; the E6/E7 permission delta is computed
+(E11/E14) are modeled as single edges; the E6/E7 permission delta is computed
 for the cluster-admin case only.
 
 **Links:** [PyPI](https://pypi.org/project/permtrail/) · [Docker image](https://github.com/mk12002/permtrail/pkgs/container/permtrail) · [Docs](https://mk12002.github.io/permtrail/) ·

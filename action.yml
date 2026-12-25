@@ -1,7 +1,7 @@
 name: "Permtrail RBAC attack-path gate"
 # The GitHub Marketplace requires fewer than 125 characters here.
 description: "Fail a pull request that opens a new Kubernetes RBAC path to cluster-admin, a node or cluster secrets. Offline."
-author: "Permtrail contributors"
+author: "Mohit Kumar"
 branding:
   icon: "shield"
   color: "blue"

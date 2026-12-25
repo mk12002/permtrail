@@ -5,7 +5,7 @@ manifests and tells you who can become cluster-admin, and how.**
 
 Permtrail's analysis is **offline**. It reads files — a manifest directory, `helm
 template` output, or a `kubectl get -o yaml` export. It never uses a kubeconfig,
-never calls an API server, and makes no network request while it analyses. That
+never calls an API server, and makes no network request while it analyzes. That
 is both a safety property and the reason its output is deterministic enough to
 gate a merge on.
 
@@ -108,3 +108,5 @@ flowchart TD
     R --> C["Write-ups"] --> BL["Hashnode · Dev.to · Medium InfoSec"]
     BL --> SOC["LinkedIn · X · Reddit · HN"]
 ```
+
+Created and maintained by [Mohit Kumar](https://github.com/mk12002) (ORCID [0009-0001-6632-4193](https://orcid.org/0009-0001-6632-4193)).

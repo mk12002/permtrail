@@ -22,8 +22,8 @@ holds small manifests for 21 ways to escalate through RBAC, taken from the
 Kubernetes
 [RBAC good practices](https://kubernetes.io/docs/concepts/security/rbac-good-practices/)
 and later additions, plus a trap that only looks like one. Each has a safe
-neighbour that must stay silent. Permtrail's CI checks all of them in both
-directions on every commit, and the manifests work with any analyser.
+neighbor that must stay silent. Permtrail's CI checks all of them in both
+directions on every commit, and the manifests work with any analyzer.
 
 ## Speed
 

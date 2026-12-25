@@ -102,7 +102,7 @@ Read a report straight from a pipe with `-`:
 $ permtrail scan ./manifests --format json --stdout | permtrail explain - --provider openai --yes
 ```
 
-## What is sent (data minimisation)
+## What is sent (data minimization)
 
 Only a compact digest of the report, never your raw manifests:
 

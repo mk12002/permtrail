@@ -7,7 +7,7 @@ proof, and it is reproducible on any throwaway cluster in a couple of minutes.
 The harness is [`tools/validate_against_cluster.sh`](https://github.com/mk12002/permtrail/blob/main/tools/validate_against_cluster.sh).
 It applies Permtrail's own fixtures to a cluster and then, for every edge Permtrail
 reports, asks Kubernetes' own authorizer — `kubectl auth can-i` — whether the
-action is really permitted, and whether the deliberately *safe* neighbour is
+action is really permitted, and whether the deliberately *safe* neighbor is
 really denied. Ground truth comes from the cluster, not from Permtrail.
 
 ## The result
@@ -33,7 +33,7 @@ Every row is the real API server agreeing with Permtrail:
 - **The conformance suite** — ten documented escalation primitives (create pods,
   read secrets, impersonate, bind, patch bindings, approve CSRs, patch workloads,
   mint tokens, exec into pods) — each **allowed for the vulnerable subject and
-  denied for its safe neighbour.** That second half is the false-positive guard:
+  denied for its safe neighbor.** That second half is the false-positive guard:
   it shows Permtrail fires on the real risk and stays silent on the lookalike.
 - **The trap case.** A RoleBinding cannot grant a cluster-scoped resource, however
   permissive the role it names. The authorizer denies it, and Permtrail reports no

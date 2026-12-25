@@ -39,5 +39,5 @@ add up to:
 
 The [escalation conformance suite](https://github.com/mk12002/permtrail/tree/main/tests/fixtures/conformance)
 is a set of small, tool-neutral manifests covering each documented RBAC risk, with
-a safe neighbour for each. It is meant to be usable by any analyser, and is the
+a safe neighbor for each. It is meant to be usable by any analyzer, and is the
 most useful starting point for a shared benchmark.

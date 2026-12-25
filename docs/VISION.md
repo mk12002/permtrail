@@ -27,7 +27,7 @@ overclaims gets trusted in situations it cannot cover.
   kubesplaining or KubiScan for what is deployed right now.
 - **Not an admission controller.** It cannot stop anything. Kyverno and
   Gatekeeper enforce; Permtrail belongs upstream of them, at review time.
-- **Not a runtime-security agent.** It sees declarations, never behaviour.
+- **Not a runtime-security agent.** It sees declarations, never behavior.
 - **Not a general YAML or Kubernetes linter.** It will not tell you your labels
   are inconsistent or your image tag is `latest`. Trivy, Checkov and kube-score
   do that well already.
@@ -53,7 +53,7 @@ Unstable ordering makes CI diffs meaningless and quietly destroys trust in the
 tool, so traversal sorts before every expansion.
 
 **4. Calibration over volume.** Kubernetes configuration generates enormous
-finding counts if you lint everything. Path-based prioritisation — an isolated
+finding counts if you lint everything. Path-based prioritization — an isolated
 misconfiguration ranks below the identical one that is provably part of a chain —
 is what keeps the top of the report worth reading.
 
@@ -79,13 +79,13 @@ current ledger — including model approximations and deliberate boundaries — 
   [`CONFIGURATION.md`](CONFIGURATION.md). Rules that add edges to the graph are still
   Python.
 - **Least-privilege synthesis.** *First cut shipped:* every escalation finding
-  now carries a labelled narrowing suggestion (a narrowed rule for a wildcard or
+  now carries a labeled narrowing suggestion (a narrowed rule for a wildcard or
   an un-scoped read, a removal for an RBAC write). Emitting the *complete* minimal
   Role that preserves the workload's stated needs — as `rbac-tool gen` does —
   needs observed usage and remains the next step (see [`ROADMAP.md`](ROADMAP.md)).
 - **Hypergraph edges.** Some escalations require a conjunction of permissions.
   Today those collapse into one edge with both preconditions named in the
-  justification; modelling them exactly would be more precise.
+  justification; modeling them exactly would be more precise.
 - **Tenancy analysis.** Cross-namespace boundary violations in multi-tenant
   clusters, which is where the composition problem bites hardest.
 

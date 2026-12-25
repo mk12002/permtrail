@@ -26,7 +26,7 @@ flowchart TD
 reads every manifest with a safe round-trip YAML parser, preserving line numbers
 for evidence. It refuses unrendered Helm templates by inspecting whether a
 resource's *identity* (kind/name/namespace) parsed as a scalar — a rendered
-manifest with `{{ }}` only in its *values* is analysed normally.
+manifest with `{{ }}` only in its *values* is analyzed normally.
 
 **Parsing** — four parsers turn documents into clean model objects:
 

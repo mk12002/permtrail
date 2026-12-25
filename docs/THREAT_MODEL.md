@@ -58,7 +58,7 @@ Manifests are parsed as data. There is no `eval`, no `exec`, no `compile`, no
 `__import__`, no `subprocess`, no `os.system`. The same AST check enforces this.
 
 YAML is parsed with `ruamel.yaml` in round-trip mode, which does not construct
-arbitrary Python objects — the deserialisation-to-object-instantiation class of
+arbitrary Python objects — the deserialization-to-object-instantiation class of
 YAML vulnerability does not apply. Duplicate keys are tolerated rather than
 fatal, because a real export sometimes has them and a crashed scan helps nobody.
 
