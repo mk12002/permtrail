@@ -8,7 +8,25 @@ All notable changes to Permtrail are documented here. The format is based on
 
 ## [0.2.0] — 2026-12-26
 
-Three rules follow Kubernetes more closely, and results are shown more honestly and briefly.
+Paths can now start at a pull request and end in the AWS account. Three rules follow
+Kubernetes more closely, and results are shown more honestly and briefly.
+
+### Added
+
+- **Paths from a pull request to the cloud account.** Two optional inputs, on every command that
+  reads manifests. `--terraform PATH` reads AWS trust policies, EKS access entries, Pod Identity
+  associations and administrator roles from `.tf` files or `terraform show -json`. `--pipeline FILE`
+  reads a Pipeward report and starts paths at the outsider. `--repository` and `--deploy-account`
+  connect the two. Everything stays offline, and no dependency was added.
+- **Rule X2**: an outsider reaches the cluster or a cloud role through CI. **Rule C2**: an AWS trust
+  policy accepts any GitHub repository, any ServiceAccount or any AWS account. There are now 38 rules.
+- `AWS account administrator` is a critical target, and `paths --to cloud-admin` asks for it.
+- With Terraform given, **C1 follows the trust policy**: a ServiceAccount whose annotation the
+  policy refuses draws no path, and one whose role administers the account is CRITICAL.
+- The `aws-auth` ConfigMap is followed when it is among the manifests.
+- `diff --baseline-terraform`, and the Action inputs `terraform`, `pipeline-report`, `repository`
+  and `deploy-account`.
+- `examples/pipeline-to-cloud/` and the page [Cloud and CI paths](docs/CLOUD_AND_CI.md).
 
 ### Changed
 
@@ -31,7 +49,10 @@ Three rules follow Kubernetes more closely, and results are shown more honestly 
   server-side apply creates objects by name.
 - **False positive: validating webhooks.** Write access to `validatingwebhookconfigurations` alone was reported
   as a CRITICAL path to cluster-admin. A validating webhook can read and reject objects, not change them, so it
-  is now HIGH, with MEDIUM confidence and a path to Secrets.
+  is now HIGH and P1, with MEDIUM confidence. Its path leads to `<secrets written from now on>`, because the
+  webhook never sees a Secret that nobody writes again. It does not count as a critical path.
+- The nine-chart results are measured again with this version: 224 findings, 61 P0 and 67 escalation paths
+  (0.1.0: 65 and 72). Kyverno and ingress-nginx changed, because of the validating webhooks.
 - **E11** no longer names `system:masters` as the example. Kubernetes refuses that group for the standard client
   signer. The risk stays, because other identities bound to cluster-admin are accepted.
   These three were checked against a real Kubernetes 1.38.0 API server; see [docs/VALIDATION.md](docs/VALIDATION.md).
@@ -43,6 +64,14 @@ Three rules follow Kubernetes more closely, and results are shown more honestly 
 
 ### Security
 
+- **The Action could run Python files from the checkout**, because `python -m venv` and `python -m pip` look for modules in the
+  current folder. It now runs isolated.
+- **Names in a manifest could act on the reader**: terminal codes, text-direction characters and CI
+  commands such as `::error::`. They are spelled out on the terminal, in Markdown and in HTML.
+- **A report could overwrite another file** through a link that the project planted at its path, or as its folder. That is
+  refused with exit code 2.
+- The Action updates only a comment written by a bot. Before, anyone could write its marker in a comment and have the report put there.
+- The optional AI command does not follow redirects, so your key stays with the provider you chose.
 - The container base image is pinned by digest.
 - The release workflow signs where and how the files were built, and attaches that to the GitHub release.
 

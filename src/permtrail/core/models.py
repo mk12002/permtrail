@@ -32,6 +32,11 @@ class NodeType(enum.StrEnum):
     NODE = "Node"
     CLUSTER_ADMIN = "ClusterAdmin"
     CLOUD_IDENTITY = "CloudIdentity"
+    #: Everything in the cloud account a role belongs to.
+    CLOUD_ADMIN = "CloudAdmin"
+    CI_JOB = "CIJob"
+    #: Somebody who can only open a pull request, an issue or a comment.
+    OUTSIDER = "Outsider"
 
 
 
@@ -60,6 +65,12 @@ class EdgeType(enum.StrEnum):
     MEMBER_OF = "MEMBER_OF"
     #: Cloud workload identity: the ServiceAccount maps to a cloud IAM identity.
     ASSUMES_CLOUD_IDENTITY = "ASSUMES_CLOUD_IDENTITY"
+    #: An outsider gets their code or commands into a CI job.
+    CAN_TRIGGER = "CAN_TRIGGER"
+    #: The cluster takes this identity for that subject.
+    AUTHENTICATES_AS = "AUTHENTICATES_AS"
+    #: Holds everything in the cluster, or in the cloud account.
+    ADMINISTERS = "ADMINISTERS"
 
 
 
@@ -78,6 +89,9 @@ TRAVERSABLE_EDGE_TYPES: frozenset[EdgeType] = frozenset(
         EdgeType.REACHES_NODE,
         EdgeType.MEMBER_OF,
         EdgeType.ASSUMES_CLOUD_IDENTITY,
+        EdgeType.CAN_TRIGGER,
+        EdgeType.AUTHENTICATES_AS,
+        EdgeType.ADMINISTERS,
     }
 )
 
@@ -156,6 +170,10 @@ CLUSTER_SCOPE = "*cluster*"
 #: Name used for the synthetic secret node representing "every secret in scope".
 ALL_SECRETS = "<all secrets>"
 
+#: Name of the node for Secrets a validating webhook would be sent: those created or
+#: updated after it is installed. Less than :data:`ALL_SECRETS`, so never critical.
+FUTURE_SECRETS = "<secrets written from now on>"
+
 
 @dataclass(frozen=True, order=True)
 class NodeRef:
@@ -193,6 +211,10 @@ class NodeRef:
             return "cluster-admin"
         if self.node_type is NodeType.CLOUD_IDENTITY:
             return f"{self.subkind} {self.name}"
+        if self.node_type is NodeType.CLOUD_ADMIN:
+            return "AWS account administrator"
+        if self.node_type is NodeType.OUTSIDER:
+            return "outsider"
         if self.node_type is NodeType.NODE:
             return f"node:{self.name}" if self.name != "*" else "cluster nodes"
         if self.node_type is NodeType.SECRET:
@@ -247,6 +269,18 @@ class NodeRef:
     @staticmethod
     def cloud_identity(provider: str, name: str) -> NodeRef:
         return NodeRef(NodeType.CLOUD_IDENTITY, name, None, provider)
+
+    @staticmethod
+    def cloud_admin() -> NodeRef:
+        return NodeRef(NodeType.CLOUD_ADMIN, "administrator", None, "AWS account")
+
+    @staticmethod
+    def ci_job(name: str, file: str) -> NodeRef:
+        return NodeRef(NodeType.CI_JOB, f"{name} ({file})", None, "CI job")
+
+    @staticmethod
+    def outsider() -> NodeRef:
+        return NodeRef(NodeType.OUTSIDER, "anyone outside the project", None, "Outsider")
 
     @staticmethod
     def cluster_admin() -> NodeRef:
@@ -450,6 +484,16 @@ class Finding:
     #: Overrides the rule's base priority, for custom rules and for the cases
     #: where one rule covers grants of very different reach.
     base_priority: Priority | None = None
+
+    @property
+    def place(self) -> str:
+        """``namespace/name``, ``cluster/name``, or the name of a thing outside the cluster."""
+        if self.node is not None and self.node.node_type in (
+            NodeType.CI_JOB,
+            NodeType.CLOUD_IDENTITY,
+        ):
+            return self.resource_name
+        return f"{self.resource_namespace or 'cluster'}/{self.resource_name}"
 
     @property
     def id(self) -> str:
@@ -683,16 +727,24 @@ class Report:
         return [
             p
             for p in self.paths
-            if p.terminal.node_type in (NodeType.CLUSTER_ADMIN, NodeType.NODE)
-            or (p.terminal.node_type is NodeType.SECRET and p.terminal.namespace is None)
+            if p.terminal.node_type
+            in (NodeType.CLUSTER_ADMIN, NodeType.NODE, NodeType.CLOUD_ADMIN)
+            or (
+                p.terminal.node_type is NodeType.SECRET
+                and p.terminal.namespace is None
+                and p.terminal.name != FUTURE_SECRETS
+            )
         ]
 
     def headline_path(self) -> Path | None:
-        """The single path a report should lead with: shortest, most certain."""
+        """The path a report should lead with: one that an outsider can start, else the
+        shortest and most certain."""
         criticals = self.critical_paths()
         if not criticals:
             return self.paths[0] if self.paths else None
-        return min(criticals, key=lambda p: p.sort_key)
+        return min(
+            criticals, key=lambda p: (p.source.node_type is not NodeType.OUTSIDER, p.sort_key)
+        )
 
     def worst_priority(self) -> Priority | None:
         if not self.findings:

@@ -33,12 +33,12 @@ chart. cert-manager also sets `crds.enabled=true`:
 | kube-prometheus-stack | 122 | 35 | 9 | 10 | 24 | 0.6s |
 | cert-manager | 50 | 21 | 11 | 8 | 25 | 1.2s |
 | argo-workflows | 25 | 17 | 7 | 7 | 31 | 0.1s |
-| kyverno | 80 | 34 | 8 | 7 | 29 | 6.2s |
-| ingress-nginx | 18 | 13 | 5 | 3 | 39 | 0.1s |
+| kyverno | 80 | 34 | 6 | 3 | 32 | 5.2s |
+| ingress-nginx | 18 | 13 | 3 | 2 | 44 | 0.1s |
 | promtail | 5 | 8 | 1 | 1 | 61 | 0.0s |
 | prometheus-node-exporter | 3 | 8 | 0 | 0 | 88 | 0.0s |
 | grafana | 12 | 9 | 0 | 0 | 93 | 0.0s |
-| **Total** | **374** | **224** | **65** | **72** | median **31** | max **6.2s** |
+| **Total** | **374** | **224** | **61** | **67** | median **32** | max **5.2s** |
 
 **Headline paths Permtrail produced** (the demoable output — each is a real grant
 in the shipped chart, verifiable at the cited file:line):
@@ -47,8 +47,8 @@ in the shipped chart, verifiable at the cited file:line):
   `escalate` on RBAC — a 1-hop, HIGH-confidence self-promotion).
 - `cert-manager/cert-manager-cainjector` → cluster-admin (admission-webhook
   write).
-- `ingress-nginx/ingress-nginx-admission` → cluster-admin (admission-webhook
-  write).
+- `ingress-nginx/ingress-nginx` → every Secret in the cluster. Its admission job can only
+  write *validating* webhooks, so it is rated HIGH and is not counted as a path here.
 - `kube-prometheus-stack/…-admission` → cluster-admin (admission-webhook write).
 - `kyverno/kyverno-admission-controller` → cluster-admin.
 - `argo-workflows/argo-workflows-server` → every Secret in the cluster.
@@ -61,15 +61,17 @@ Same input, newer engine:
 | | August 2026 | December 2026 |
 |---|---|---|
 | Findings | 210 | 224 |
-| P0 | 57 | 65 |
-| Critical paths | 49 | 72 |
-| Posture (min, median, max) | 18, 35, 93 | 13, 31, 93 |
+| P0 | 57 | 61 |
+| Critical paths | 49 | 67 |
+| Posture (min, median, max) | 18, 35, 93 | 13, 32, 93 |
 
 Most of the increase is argo-cd (19 paths to 36) and argo-workflows (4 to 7). The
 new rule E16 fired 10 times, in three charts: creating an Argo CD Application, for
 example, acts with the controller's permissions. E1 now also knows that a pod can
 mount any Secret in its namespace. X1 fired once, on ingress-nginx, which is meant
-to be exposed. Kyverno went the other way, from 10 P0s to 8.
+to be exposed. Kyverno went the other way, from 10 P0s to 6: some of
+its accounts can only write validating webhooks. Those receive Secrets as they are written and
+cannot change anything, so they no longer count as P0 or as a critical path.
 
 More paths is not the same as better. These counts include alternate routes, so
 argo-cd's 36 paths are 12 distinct pairs of starting point and target. That is why
@@ -88,11 +90,11 @@ the report leads with the fix plan: one binding accounts for 8 of those 12.
   and explains* them where a pod-hygiene linter is silent; whether to act is the
   operator's call.
 - **The posture range is healthy (13–93).** grafana and node-exporter, which
-  hold little RBAC, score 88–93; the RBAC-heavy operators score between 13 and 31. This
+  hold little RBAC, score 88–93; the RBAC-heavy operators score between 13 and 32. This
   is the saturating-score fix working — before it, six of nine charts scored a
   flat, useless 0.
 - **Performance is fine.** The slowest scan (kyverno, 88k lines of CRDs) took
-  about 6s, nearly all of it parsing; nothing hit the traversal budget.
+  about 5s, nearly all of it parsing; nothing hit the traversal budget.
 
 ## Bugs this exercise found (all fixed, all regression-tested)
 
@@ -124,7 +126,7 @@ the report leads with the fix plan: one binding accounts for 8 of those 12.
 Run on the same charts — see [`COMPARISON.md`](COMPARISON.md) for the full
 method and numbers. In one line: **kube-score produced 408 findings across the
 nine charts and not one was about RBAC or an escalation path**, because it lints
-pods one at a time. Permtrail found 72 escalation paths on the same input.
+pods one at a time. Permtrail found 67 escalation paths on the same input.
 
 ---
 

@@ -29,15 +29,23 @@ Three destinations are "critical," because reaching any of them is game over:
 - **cluster secrets** — the `<all secrets>` terminal, reachable by a cluster-wide
   secret read.
 
+- **the AWS account** — a role that administers it, when
+  [Terraform is given](../CLOUD_AND_CI.md).
+
 A path is *critical* when it ends at one of these.
 
-Cloud identities are also terminals you can ask about (`--to cloud`), but do not
-count as critical, because Permtrail cannot see what the identity may do.
+One more destination is reported but is not critical: `<secrets written from now on>`. A
+validating webhook is sent each Secret as somebody writes it, and never sees the others.
+
+Other cloud identities are also terminals you can ask about (`--to cloud`), but do not
+count as critical, because nothing shows what the identity may do.
 
 ## Starting points
 
 Paths start at every subject in scope, and at every workload reachable from
 outside the cluster. The second group is what rule X1 reports.
+With a Pipeward report there is one more: the outsider, whose paths may be two steps longer than
+`--max-depth`, because the first two are outside the cluster. Rule X2 reports them.
 
 ## Deterministic, cycle-safe pathfinding
 

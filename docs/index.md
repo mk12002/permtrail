@@ -52,6 +52,9 @@ permtrail scan ./manifests --verbose
 # The question people actually ask
 permtrail paths ./manifests --from ci-runner --to cluster-admin
 
+# From an outsider's pull request to the AWS account (optional input)
+permtrail scan ./manifests --terraform ./infra --pipeline pipeward-report/report.json --repository ORG/NAME
+
 # Gate a merge
 permtrail scan ./manifests --format sarif --fail-on P0
 

@@ -451,7 +451,7 @@ def test_explain_cli_happy_path(tmp_path, monkeypatch):
     def fake_urlopen(request, timeout):  # noqa: ANN001
         return _FakeResponse(payload)
 
-    monkeypatch.setattr(providers.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(providers, "_open", fake_urlopen)
     out, err = io.StringIO(), io.StringIO()
     code = main(["explain", str(report), "--provider", "openai", "--yes"], out=out, err=err)
     assert code == 0
@@ -465,7 +465,7 @@ def test_explain_cli_reads_a_report_from_stdin(tmp_path, monkeypatch):
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(_REPORT)))
     payload = {"choices": [{"message": {"content": "ok"}}]}
     monkeypatch.setattr(
-        providers.urllib.request, "urlopen", lambda request, timeout: _FakeResponse(payload)
+        providers, "_open", lambda request, timeout: _FakeResponse(payload)
     )
     out, err = io.StringIO(), io.StringIO()
     code = main(["explain", "-", "--provider", "openai", "--yes"], out=out, err=err)

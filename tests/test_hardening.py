@@ -362,3 +362,86 @@ def test_package_imports_nothing_that_opens_a_socket():
             ):
                 offenders.append(node.module)
     assert offenders == [], f"forbidden import: {offenders}"
+
+
+# --------------------------------------------------------------------------
+# What a hostile project tries against Permtrail itself
+# --------------------------------------------------------------------------
+
+
+def _hostile_name_manifest(folder):  # noqa: ANN001, ANN202
+    import json
+
+    name = json.dumps("x\x1b[2J\x1b]0;t\x07\u202e\n::error::fake\n##vso[task.x]y")
+    (folder / "k.yaml").write_text(
+        "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\n"
+        f"metadata: {{name: {name}}}\n"
+        'rules: [{apiGroups: ["*"], resources: ["*"], verbs: ["*"]}]\n---\n'
+        "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRoleBinding\n"
+        f"metadata: {{name: {name}}}\n"
+        f"roleRef: {{kind: ClusterRole, name: {name}, apiGroup: rbac.authorization.k8s.io}}\n"
+        f"subjects: [{{kind: ServiceAccount, name: {name}, namespace: default}}]\n",
+        encoding="utf-8",
+    )
+
+
+@pytest.mark.parametrize("extra", [[], ["--format", "markdown", "--stdout"], ["--format", "html", "--stdout"]])
+def test_names_do_not_act_on_a_terminal_or_a_runner(tmp_path, extra):  # noqa: ANN001, ANN201
+    import io
+
+    from permtrail.cli import main
+
+    _hostile_name_manifest(tmp_path)
+    out, err = io.StringIO(), io.StringIO()
+    main(["scan", str(tmp_path), "--out", str(tmp_path / "o"), *extra], out=out, err=err)
+    text = out.getvalue()
+    assert "x" in text
+    assert not any(c in text for c in "\x1b\x07\u202e") and "##vso[" not in text
+    assert not any(line.lstrip().startswith("::error") for line in text.splitlines())
+
+
+def test_the_colours_of_the_command_line_survive():  # noqa: ANN201
+    from permtrail.core.display import inert
+
+    assert inert("\x1b[31mred\x1b[0m \x1b[8mhidden", colours=True) == "\x1b[31mred\x1b[0m \\u001b[8mhidden"
+    assert "\x1b" not in inert("\x1b[31mred")
+
+
+@pytest.mark.parametrize("folder", [False, True])
+def test_a_planted_link_does_not_make_the_report_overwrite_a_file(tmp_path, folder):  # noqa: ANN001, ANN201
+    import io
+
+    from permtrail.cli import main
+
+    repo, outside = tmp_path / "repo", tmp_path / "outside"
+    repo.mkdir()
+    outside.mkdir()
+    (outside / "permtrail-report.json").write_text("mine", encoding="utf-8")
+    try:
+        if folder:
+            (repo / "out").symlink_to(outside, target_is_directory=True)
+        else:
+            (repo / "out").mkdir()
+            (repo / "out" / "permtrail-report.json").symlink_to(outside / "permtrail-report.json")
+    except OSError:
+        pytest.skip("this system does not allow symbolic links here")
+    err = io.StringIO()
+    code = main(["scan", str(repo), "--format", "json", "--out", str(repo / "out")], out=io.StringIO(), err=err)
+    assert code == 2 and "symbolic link" in err.getvalue()
+    assert (outside / "permtrail-report.json").read_text(encoding="utf-8") == "mine"
+
+
+def test_the_action_trusts_neither_the_checkout_nor_a_stranger():  # noqa: ANN201
+    """`python -m` would import from the checkout; anybody can write the marker in a comment."""
+    from pathlib import Path
+
+    text = (Path(__file__).parents[1] / "action.yml").read_text(encoding="utf-8")
+    calls = [ln for ln in text.splitlines() if " -m venv" in ln or " -m pip" in ln]
+    assert len(calls) == 3 and all(" -I -m" in c for c in calls)
+    assert '.user.type == \\"Bot\\"' in text
+
+
+def test_the_ai_key_does_not_follow_a_redirect():  # noqa: ANN201
+    from permtrail.ai.providers import _NoRedirect
+
+    assert _NoRedirect().redirect_request(None, None, 302, "", {}, "https://other.example") is None

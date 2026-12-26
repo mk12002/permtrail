@@ -1,0 +1,39 @@
+# Deliberately too generous. Do not apply.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: platform
+---
+# Creates cloud resources for the shop, so it has an AWS role of its own.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: provisioner
+  namespace: platform
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::111122223333:role/shop-provisioner
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: preview-deployer
+  namespace: platform
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["create", "update", "patch"]
+---
+# The group that the deploy role gets from its EKS access entry.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: preview-deployers
+  namespace: platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: preview-deployer
+subjects:
+  - kind: Group
+    apiGroup: rbac.authorization.k8s.io
+    name: shop-deployers

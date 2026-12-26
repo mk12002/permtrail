@@ -75,7 +75,7 @@ public Helm charts (full method and numbers in [`COMPARISON.md`](COMPARISON.md))
 - **checkov** has genuine RBAC checks and reported 366 failed checks, about 58 of
   them RBAC-relevant. They are per-resource flags, not composed paths, and one fired
   a "reads all secrets" finding on a *namespaced* binding that cannot.
-- **Permtrail** found 72 escalation paths across the same charts, resolving binding
+- **Permtrail** found 67 escalation paths across the same charts, resolving binding
   scope correctly and explaining every edge.
 
 This is not "Permtrail wins" — the tools answer different questions. It is evidence

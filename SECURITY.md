@@ -52,8 +52,9 @@ Each is enforced by a test in
 | **No network, ever** | AST check bans `socket`/`http`/`urllib`/`requests`/`kubernetes` imports; a CI job scans with sockets disabled |
 | **Bounded memory/CPU** | 20 MB per-file cap, 100k-file discovery cap, alias-bomb shown bounded, deep nesting caught as malformed, regexes proven non-backtracking |
 | **No report injection** | Every user value is HTML-escaped in HTML/SVG; JSON and SARIF unicode-escape `< > &` so they're safe even embedded in a web UI; Markdown makes links, HTML and mentions inert |
+| **Names act on nobody** | Terminal codes, text-direction characters and CI commands in names are spelled out in every output |
 | **Secrets never leak** | Parsers never read Secret `data`/`stringData`; output is scrubbed of tokens and base64 blobs as a second layer |
-| **No path escape** | Directory symlinks not followed; non-regular files skipped; writes go only to the chosen `--out` directory; report paths are relative |
+| **No path escape** | Directory symlinks not followed; non-regular files skipped; writes go only to the chosen `--out` directory, and never through a link inside the project; report paths are relative |
 
 ## Disclosing a finding Permtrail made about someone else's software
 

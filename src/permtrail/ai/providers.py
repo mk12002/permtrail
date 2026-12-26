@@ -27,6 +27,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 DEFAULT_TIMEOUT = 60
 DEFAULT_MAX_TOKENS = 1200
@@ -316,6 +317,16 @@ def _shape(settings: Settings) -> tuple[object, object]:
     raise AIConfigError(f"no transport for provider {settings.provider!r}")  # pragma: no cover
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect would carry the key to another address."""
+
+    def redirect_request(self, *_args: Any, **_kwargs: Any) -> None:
+        return None
+
+
+_open = urllib.request.build_opener(_NoRedirect).open
+
+
 def complete(
     settings: Settings,
     system: str,
@@ -327,14 +338,14 @@ def complete(
 
     ``opener`` is an injection seam for tests: a callable taking
     (:class:`urllib.request.Request`, ``timeout``) and returning an object with a
-    ``read()`` method. In production it defaults to :func:`urllib.request.urlopen`,
+    ``read()`` method. In production it defaults to ``urlopen`` without redirects,
     the only socket Permtrail ever opens.
     """
     build, extract = _shape(settings)
     url, headers, data = build(settings, system, user)  # type: ignore[operator]
 
     request = urllib.request.Request(url, data=data, headers=headers, method="POST")
-    do_open = opener if opener is not None else urllib.request.urlopen
+    do_open = opener if opener is not None else _open
     try:
         with do_open(request, timeout=settings.timeout) as response:  # type: ignore[operator]
             charset = "utf-8"

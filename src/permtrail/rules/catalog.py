@@ -256,7 +256,7 @@ ESCALATION_RULES: tuple[RuleSpec, ...] = (
         "inside the API server. A subject that can create or modify one can read "
         "every Secret as it is written and inject changes into any resource, including RBAC. "
         "A ValidatingWebhookConfiguration can only read and reject, so on its own it is HIGH "
-        "and leads to Secrets, not to cluster-admin.",
+        "and leads to the Secrets written from then on, not to cluster-admin.",
         Severity.CRITICAL,
         Confidence.HIGH,
         "Remove webhook-configuration write access from workload identities. Where a "
@@ -592,8 +592,41 @@ BOUNDARY_RULES: tuple[RuleSpec, ...] = (
         "else can create pods, exec, or mint tokens. Scope the cloud identity to the minimum it "
         "needs.",
         "Permtrail sees the annotation, not the cloud side: the trust policy may not accept this "
-        "account, and the identity may hold very little. EKS Pod Identity associations live in "
-        "the AWS API and are not visible in manifests at all.",
+        "account, and the identity may hold very little. Give the Terraform files with "
+        "--terraform to have both read, together with EKS Pod Identity associations, which "
+        "manifests do not show.",
+    ),
+    _spec(
+        "C2",
+        "boundary",
+        "Cloud role trusts more than one repository or account",
+        "The trust policy of an AWS role accepts identities far beyond the one it is for: any "
+        "GitHub repository, any ServiceAccount in the cluster, or any AWS account. Whoever holds "
+        "one of those can become the role. Only checked when Terraform is given.",
+        Severity.HIGH,
+        Confidence.HIGH,
+        "Name the exact subject in the trust policy: repo:ORG/REPO:environment:NAME for GitHub "
+        "(with StringEquals), system:serviceaccount:NAMESPACE:NAME for a ServiceAccount, and the "
+        "role ARN for another account.",
+        "Another condition in the policy, a permissions boundary or an organization policy may "
+        "limit who gets in. A trust with a condition that Permtrail does not evaluate is "
+        "reported with LOW confidence.",
+    ),
+    _spec(
+        "X2",
+        "boundary",
+        "Outsider reaches the cluster or the cloud through CI",
+        "Somebody without any access to the project can take over a CI job, for example with a "
+        "pull request, and that job can log in to a cloud role or to the cluster. Only checked "
+        "when a Pipeward report is given.",
+        Severity.HIGH,
+        Confidence.MEDIUM,
+        "Fix the workflow first, because that is what lets the outsider in. Then limit what the "
+        "job can reach: a role for one environment with required reviewers, and an account that "
+        "can change only what this pipeline deploys.",
+        "The job comes from the Pipeward report and is as certain as that report. Which role or "
+        "account the job uses is read from the workflow and the trust policy, or is what you "
+        "stated with --deploy-account.",
     ),
 )
 

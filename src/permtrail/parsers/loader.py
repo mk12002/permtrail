@@ -357,6 +357,16 @@ def discover_manifests(
 # --------------------------------------------------------------------------
 
 
+def parse_yaml_text(text: str) -> Any:
+    """YAML kept as text inside a manifest, or None when it is not valid."""
+    if len(text) > DEFAULT_MAX_FILE_BYTES:
+        return None
+    try:
+        return YAML(typ="safe", pure=True).load(text)
+    except (YAMLError, ValueError, RecursionError):
+        return None
+
+
 def _yaml() -> YAML:
     """A round-trip YAML parser configured for safety on untrusted input.
 

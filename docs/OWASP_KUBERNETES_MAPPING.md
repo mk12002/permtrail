@@ -15,7 +15,7 @@ items Permtrail does **not** cover, so it is clear where you still need other to
 | **K05 Missing Network Segmentation Controls** | N1–N3 | **Covered** for NetworkPolicy declarations. |
 | **K06 Overly Exposed Kubernetes Components** | X1 | **Partial.** Finds exposed *workloads* that start a path. Does not check API server, kubelet or dashboard exposure. |
 | **K07 Misconfigured And Vulnerable Cluster Components** | E12 | **Mostly not covered.** Use kube-bench for component flags and Trivy for versions. |
-| **K08 Cluster To Cloud Lateral Movement** | C1, E13 | **Partial.** Finds who can reach a cloud identity (IRSA, GKE, Azure). Does not read cloud IAM, instance metadata access or EKS Pod Identity associations. |
+| **K08 Cluster To Cloud Lateral Movement** | C1, C2, X2, E13 | **Good for AWS, partial for others.** Finds who can reach a cloud identity (IRSA, GKE, Azure). With [`--terraform`](CLOUD_AND_CI.md) it also reads AWS trust policies, EKS Pod Identity and access entries, and administrator roles. Does not read instance metadata access, or cloud IAM beyond that. |
 | **K09 Broken Authentication Mechanisms** | E5, E9, E11, E13, H5 | **Strong** for what RBAC expresses: impersonation, token minting, certificate approval, anonymous grants. |
 | **K10 Inadequate Logging And Monitoring** | none | **Not covered.** A runtime concern. |
 

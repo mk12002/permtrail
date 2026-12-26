@@ -17,12 +17,20 @@ from permtrail.core.graph import (
     PrivilegeGraph,
     TerminalPredicate,
     admin_equivalent_subjects,
-    is_critical_terminal,
+    is_high_value_terminal,
 )
-from permtrail.core.models import NodeRef, Path, Report, ScanStats
+from permtrail.core.models import NodeRef, NodeType, Path, Report, ScanStats
 from permtrail.core.risk import assess_report
 from permtrail.parsers import exposure, loader, network, rbac, workloads
-from permtrail.rules import custom, delegation, escalation, hygiene, isolation, podsec
+from permtrail.rules import (
+    custom,
+    delegation,
+    escalation,
+    external,
+    hygiene,
+    isolation,
+    podsec,
+)
 from permtrail.rules.context import AnalysisContext, AnalysisOptions
 
 
@@ -37,6 +45,8 @@ class ScanOptions:
     timestamp: str | None = None
     #: Organisation-specific rules from a configuration file.
     custom_rules: tuple[custom.CustomRule, ...] = ()
+    #: Cloud configuration and CI jobs, when they were given.
+    external: external.ExternalInput = field(default_factory=external.ExternalInput)
 
 
 @dataclass
@@ -102,28 +112,41 @@ def analyse(loaded: loader.LoadResult, options: ScanOptions) -> ScanResult:
     for subject_node in context.source_subjects():
         graph.add_node(subject_node)
 
+    outside = external.External(context, options.external)
     delegation.prepare(context)
     escalation.derive_all(context)
     delegation.derive_all(context)
+    outside.derive()
     podsec.derive_all(context)
     isolation.derive_all(context)
     hygiene.derive_all(context)
     custom.derive_all(context, options.custom_rules)
     delegation.c1_cloud_identity(context)
+    external.c2_broad_trust(context, outside)
 
     exposed = delegation.exposed_sources(context)
     exposed_ids = {node.id for node in exposed}
     paths = graph.paths_to_terminals(
         [*context.source_subjects(), *exposed],
-        is_critical_terminal,
+        is_high_value_terminal,
         max_depth=options.analysis.max_depth,
         alternates=options.analysis.alternates,
     )
+    if options.external.jobs:
+        # Two steps more, because the first two are outside the cluster.
+        paths += graph.find_paths(
+            NodeRef.outsider(),
+            is_high_value_terminal,
+            max_depth=options.analysis.max_depth + 2,
+            alternates=options.analysis.alternates,
+        )
+        paths.sort(key=lambda p: p.sort_key)
     chains: dict[str, str] = {}
     for path in paths:  # shortest first, so the first chain per workload is the best
         if path.source.id in exposed_ids:
             chains.setdefault(path.source.id, path.narrative())
     delegation.x1_exposed_entry_point(context, chains)
+    external.x2_pipeline_entry(context, outside, paths)
 
     stats = ScanStats(
         files_scanned=loaded.files_scanned,
@@ -145,11 +168,11 @@ def analyse(loaded: loader.LoadResult, options: ScanOptions) -> ScanResult:
         findings=[replace(f) for f in loaded.findings] + list(context.findings),
         paths=paths,
         stats=stats,
-        warnings=[*loaded.warnings, *rbac_index.warnings],
+        warnings=[*loaded.warnings, *rbac_index.warnings, *dict.fromkeys(outside.warnings)],
         max_depth=options.analysis.max_depth,
         source_prefix=_source_prefix(options.target),
         custom_rules=options.custom_rules,
-        unread=list(loaded.unread),
+        unread=[*loaded.unread, *options.external.cloud.unread],
     )
     if report.coverage == "none" and not report.unread:
         report.warnings.append(report.coverage_note())
@@ -176,6 +199,9 @@ def _source_prefix(target: FsPath) -> str:
     return "" if relative == FsPath(".") else relative.as_posix() + "/"
 
 
+_OUTSIDE = (NodeType.OUTSIDER, NodeType.CI_JOB, NodeType.CLOUD_IDENTITY)
+
+
 def query_paths(
     result: ScanResult,
     source: str | None,
@@ -193,7 +219,11 @@ def query_paths(
     if source:
         # A workload is a perfectly good place to ask about: "what if this pod is
         # compromised?" It is just not a default source.
-        sources = [*sources, *(w.to_node() for w in result.context.workloads)]
+        sources = [
+            *sources,
+            *(w.to_node() for w in result.context.workloads),
+            *(n for n in result.graph.nodes() if n.node_type in _OUTSIDE),
+        ]
         sources = [n for n in sources if _matches_subject(n, source)]
     return result.graph.paths_to_terminals(
         sources,

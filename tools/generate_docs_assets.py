@@ -25,10 +25,17 @@ sys.path.insert(0, str(REPO))
 
 from permtrail.core import diff, engine  # noqa: E402
 from permtrail.core.models import Path as EscalationPath  # noqa: E402
-from permtrail.emitters.html_emitter import esc, render_path_svg  # noqa: E402
+from permtrail.emitters.html_emitter import (  # noqa: E402
+    _NODE_FILL,
+    _node_lines,
+    esc,
+    render_path_svg,
+)
 from permtrail.emitters.json_emitter import render_json  # noqa: E402
 from permtrail.emitters.sarif_emitter import render_sarif  # noqa: E402
+from permtrail.parsers import cloud, pipeline  # noqa: E402
 from permtrail.rules.context import AnalysisOptions  # noqa: E402
+from permtrail.rules.external import ExternalInput  # noqa: E402
 
 FIXTURES = REPO / "tests" / "fixtures"
 IMAGES = REPO / "docs" / "images"
@@ -399,14 +406,14 @@ def three_facts_svg() -> str:
     facts = [
         ("9", "real Helm charts scanned", "#2f5fbf"),
         ("0", "RBAC findings from kube-score", "#bf3f3f"),
-        ("72", "escalation paths Permtrail found", "#2e8b57"),
+        ("67", "escalation paths Permtrail found", "#2e8b57"),
     ]
     col = W // 3
     p = [
         f'<svg viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" '
         'aria-labelledby="tf-title" xmlns="http://www.w3.org/2000/svg">',
         '<title id="tf-title">9 charts scanned, 0 RBAC findings from a linter, '
-        '72 escalation paths from Permtrail</title>',
+        '67 escalation paths from Permtrail</title>',
         "<style>"
         '.big{font:800 52px -apple-system,"Segoe UI",Roboto,sans-serif}'
         '.cap{font:600 13px -apple-system,"Segoe UI",Roboto,sans-serif;fill:#5a6478}'
@@ -431,6 +438,46 @@ def write(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8", newline="\n")
     print(f"  {path.relative_to(REPO).as_posix()}  ({len(content):,} bytes)")
+
+
+def vertical_svg(path: EscalationPath, title: str, ident: str) -> str:
+    """A long path from top to bottom, so that it stays readable in a narrow column."""
+    row, box, width = 74, 44, 820
+    height = row * len(path.nodes) - (row - box) + 32
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
+        f'width="{width}" height="{height}" role="img" aria-labelledby="{ident}-title">',
+        f'<title id="{ident}-title">{esc(title)}</title>',
+        "<style>text{font-family:-apple-system,'Segoe UI',Roboto,sans-serif}"
+        ".k{font:600 10.5px ui-monospace,Menlo,Consolas,monospace;text-transform:uppercase}"
+        ".n{font-size:14px;font-weight:600}.e{font:600 11px ui-monospace,Menlo,Consolas,monospace;"
+        "fill:#39404e}.f{font-size:12px;fill:#5a6478}</style>",
+        f'<rect width="{width}" height="{height}" rx="10" fill="#ffffff"/>',
+    ]
+    for index, node in enumerate(path.nodes):
+        top = 16 + index * row
+        fill, stroke, ink = _NODE_FILL[node.node_type]
+        kind, name = _node_lines(node)
+        if node.node_type.value == "CloudIdentity":
+            name = node.name
+        parts.append(
+            f'<rect x="24" y="{top}" width="{width - 48}" height="{box}" rx="7" fill="{fill}" '
+            f'stroke="{stroke}" stroke-width="1.4"/>'
+            f'<text class="k" x="40" y="{top + 17}" fill="{ink}">{esc(kind)}</text>'
+            f'<text class="n" x="40" y="{top + 35}" fill="{ink}">{esc(name)}</text>'
+        )
+        if index < len(path.edges):
+            edge = path.edges[index]
+            start, end = top + box, top + row
+            parts.append(
+                f'<path d="M48 {start}V{end - 6}M43 {end - 8}L48 {end - 1}L53 {end - 8}" '
+                'fill="none" stroke="#5a6478" stroke-width="1.6"/>'
+                f'<text class="e" x="64" y="{start + 19}">{index + 1}. {edge.edge_type.value}</text>'
+                f'<text class="f" x="{width - 40}" y="{start + 19}" text-anchor="end">'
+                f"{esc(edge.evidence.location().removeprefix('../'))} \u00b7 "
+                f"{edge.confidence.value.lower()} confidence</text>"
+            )
+    return "".join(parts) + "</svg>\n"
 
 
 def main() -> int:
@@ -478,6 +525,31 @@ def main() -> int:
                 "node",
             ),
         )
+
+    # -- An outsider's pull request to the AWS account -------------------------
+    example = REPO / "examples" / "pipeline-to-cloud"
+    outside = engine.scan(
+        engine.ScanOptions(
+            target=example / "k8s",
+            external=ExternalInput(
+                cloud=cloud.read(example / "infra"),
+                jobs=pipeline.read(example / "pipeward-report.json"),
+            ),
+        )
+    )
+    write(
+        IMAGES / "path-outsider.svg",
+        vertical_svg(
+            next(
+                p
+                for p in outside.report.paths
+                if p.source.node_type.value == "Outsider"
+                and p.terminal.node_type.value == "CloudAdmin"
+            ),
+            "An outsider's pull request reaches the AWS account in 6 steps",
+            "outsider",
+        ),
+    )
 
     # -- Full reports, so a reader can inspect real output -------------------
     write(SAMPLES / "chain-report.json", render_json(chain.report))

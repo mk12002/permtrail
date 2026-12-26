@@ -41,6 +41,24 @@ inputs:
     description: "Also fail when a manifest could not be read in full, or nothing was analyzed."
     required: false
     default: "false"
+  terraform:
+    description: >-
+      Folders with Terraform files, one per line, relative to the repository root. Reads AWS trust
+      policies and EKS access entries, and continues paths into the cloud account.
+    required: false
+    default: ""
+  pipeline-report:
+    description: "JSON report of Pipeward from an earlier step: starts paths at an outsider's pull request."
+    required: false
+    default: ""
+  repository:
+    description: "Repository of that report, as trust policies name it."
+    required: false
+    default: ${{ github.repository }}
+  deploy-account:
+    description: "ServiceAccount the pipeline deploys with, as NAMESPACE/NAME."
+    required: false
+    default: ""
   sarif:
     description: >-
       Upload findings to GitHub code scanning. Needs `security-events: write`.
@@ -79,13 +97,15 @@ runs:
       env:
         VERSION: ${{ inputs.version }}
       run: |
-        python -m venv "$RUNNER_TEMP/permtrail-venv"
+        # -I: Python would otherwise import modules from the checked-out project, so a pull
+        # request could run its own code here with a file called venv.py or pip.py.
+        python -I -m venv "$RUNNER_TEMP/permtrail-venv"
         bin="$RUNNER_TEMP/permtrail-venv/bin"
         [ -d "$bin" ] || bin="$RUNNER_TEMP/permtrail-venv/Scripts"
         if [ -n "$VERSION" ]; then
-          "$bin/python" -m pip install --quiet "permtrail==$VERSION"
+          "$bin/python" -I -m pip install --quiet "permtrail==$VERSION"
         else
-          "$bin/python" -m pip install --quiet "$GITHUB_ACTION_PATH"
+          "$bin/python" -I -m pip install --quiet "$GITHUB_ACTION_PATH"
         fi
         echo "permtrail=$bin/permtrail" >> "$GITHUB_OUTPUT"
 
@@ -114,6 +134,10 @@ runs:
         FAIL_ON_NEW_PATH: ${{ inputs.fail-on-new-path }}
         SARIF: ${{ inputs.sarif }}
         REQUIRE_COMPLETE: ${{ inputs.require-complete }}
+        TERRAFORM: ${{ inputs.terraform }}
+        PIPELINE_REPORT: ${{ inputs.pipeline-report }}
+        REPOSITORY: ${{ inputs.repository }}
+        DEPLOY_ACCOUNT: ${{ inputs.deploy-account }}
       run: |
         out="$RUNNER_TEMP/permtrail-out"
         mkdir -p "$out"
@@ -132,8 +156,21 @@ runs:
           fi
         fi
 
+        outside=()
+        base_tf=()
+        while IFS= read -r folder; do
+          [ -n "$folder" ] || continue
+          outside+=(--terraform "$folder")
+          if [ -n "$BASE_REF" ] && [ -d "$RUNNER_TEMP/permtrail-base/$folder" ]; then
+            base_tf+=(--baseline-terraform "$RUNNER_TEMP/permtrail-base/$folder")
+          fi
+        done <<< "$TERRAFORM"
+        [ -z "$PIPELINE_REPORT" ] || outside+=(--pipeline "$PIPELINE_REPORT")
+        [ -z "$DEPLOY_ACCOUNT" ] || outside+=(--deploy-account "$DEPLOY_ACCOUNT")
+        [ "${#outside[@]}" -eq 0 ] || outside+=(--repository "$REPOSITORY")
+
         if [ "$SARIF" = "true" ]; then
-          "$PERMTRAIL" scan "$TARGET" "${config[@]}" --format sarif --out "$out" --quiet --fix-plan 0
+          "$PERMTRAIL" scan "$TARGET" "${config[@]}" "${outside[@]}" --format sarif --out "$out" --quiet --fix-plan 0
         fi
 
         code=0
@@ -141,10 +178,10 @@ runs:
         [ "$REQUIRE_COMPLETE" != "true" ] || gate+=(--require-complete)
         if [ -n "$BASE" ]; then
           [ "$FAIL_ON_NEW_PATH" != "true" ] || gate+=(--fail-on-new-path)
-          "$PERMTRAIL" diff "$BASE" "$TARGET" "${config[@]}" "${gate[@]}" --markdown \
+          "$PERMTRAIL" diff "$BASE" "$TARGET" "${config[@]}" "${outside[@]}" "${base_tf[@]}" "${gate[@]}" --markdown \
             > "$out/summary.md" || code=$?
         else
-          "$PERMTRAIL" scan "$TARGET" "${config[@]}" --fail-on "$FAIL_ON" "${gate[@]}" --format markdown --stdout \
+          "$PERMTRAIL" scan "$TARGET" "${config[@]}" "${outside[@]}" --fail-on "$FAIL_ON" "${gate[@]}" --format markdown --stdout \
             > "$out/summary.md" || code=$?
         fi
         cat "$out/summary.md" >> "$GITHUB_STEP_SUMMARY"
@@ -168,10 +205,11 @@ runs:
         # A pull request from a fork gets a read-only token. The gate still holds
         # and the result is in the job summary, so this is not worth a red build.
         body="$RUNNER_TEMP/permtrail-out/summary.md"
+        # Only a comment of a bot: anybody can write the marker into a comment of their own.
         marker="<!-- permtrail -->"
         printf '\n%s\n' "$marker" >> "$body"
         id="$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
-          --jq ".[] | select(.body | contains(\"$marker\")) | .id" | head -n 1)" || id=""
+          --jq ".[] | select(.user.type == \"Bot\" and (.body | contains(\"$marker\"))) | .id" | head -n 1)" || id=""
         if [ -n "$id" ]; then
           gh api --method PATCH "repos/$REPO/issues/comments/$id" -F "body=@$body" > /dev/null \
             || echo "::warning::Could not update the Permtrail comment."

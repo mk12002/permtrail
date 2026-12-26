@@ -261,6 +261,10 @@ permtrail scan "$(git diff --name-only origin/main | xargs -n1 dirname | sort -u
 Or lower `--max-depth`. Note the trade-off: a lower depth finds fewer paths, and
 the ones it misses are the long ones — which are also the least urgent.
 
+**Terraform in the same repository.** Give the Action `terraform: infra` and it also fails when an
+IAM change opens a new path. With a Pipeward report from an earlier step (`pipeline-report:`), paths
+start at an outsider's pull request. See [Cloud and CI paths](CLOUD_AND_CI.md).
+
 **Restrict to one tenant:**
 
 ```bash

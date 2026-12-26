@@ -1,0 +1,23 @@
+# Deliberately vulnerable. Do not copy.
+name: preview
+on:
+  pull_request_target:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy-preview:
+    runs-on: ubuntu-latest
+    steps:
+      # The mistake: this checks out and runs the code of the pull request, in a job
+      # that can log in to AWS.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::111122223333:role/shop-deploy
+          aws-region: eu-west-1
+      - run: ./scripts/deploy-preview.sh

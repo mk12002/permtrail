@@ -78,6 +78,7 @@ nav:
   - OWASP K8s Top Ten: OWASP_KUBERNETES_MAPPING.md
   - Vision & non-goals: VISION.md
   - Prior art: PRIOR_ART.md
+  - Cloud and CI paths: CLOUD_AND_CI.md
   - Configuration: CONFIGURATION.md
   - AI analysis (opt-in): AI_ANALYSIS.md
   - CI recipes: CI_RECIPES.md

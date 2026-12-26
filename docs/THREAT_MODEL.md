@@ -57,6 +57,11 @@ model you chose, but it is structurally incapable of touching your cluster.
 Manifests are parsed as data. There is no `eval`, no `exec`, no `compile`, no
 `__import__`, no `subprocess`, no `os.system`. The same AST check enforces this.
 
+Terraform files are read by Permtrail's own small parser. It never runs Terraform or a provider.
+`file()` and `templatefile()` read only below the folder given with `--terraform`, links are not
+followed, and nesting, loops, text size and the number of modules are limited
+(`tests/test_external.py`). A Pipeward report is read as data, and any other JSON is refused.
+
 YAML is parsed with `ruamel.yaml` in round-trip mode, which does not construct
 arbitrary Python objects — the deserialization-to-object-instantiation class of
 YAML vulnerability does not apply. Duplicate keys are tolerated rather than

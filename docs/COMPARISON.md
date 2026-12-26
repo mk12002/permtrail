@@ -48,7 +48,7 @@ Across all nine charts:
 |---|---|---|---|
 | **kube-score** | 408 | **0** (no RBAC checks at all) | **0** |
 | **checkov** | 366 failed checks (405 resources) | ~58 RBAC-relevant | **0** (per-resource lints) |
-| **Permtrail** | 224 | the whole tool | **72 paths** (86 escalation findings) |
+| **Permtrail** | 224 | the whole tool | **67 paths** (86 escalation findings) |
 
 The distinction that matters is the last column. kube-score has no RBAC checks at
 all. checkov *does* — and they fire — but it reports each as a per-resource lint;

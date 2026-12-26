@@ -249,6 +249,26 @@ without that binding. Counting the paths that mention a binding would overstate
 the result, because a route with a second way round is not closed by removing the
 first. The top steps are also in every `permtrail scan` report.
 
+## From a pull request to the cloud account
+
+A cluster is rarely the first step or the last. Give Permtrail two more files and the path
+starts where an attacker does and ends where the damage is:
+
+<img src="docs/images/path-outsider.svg" alt="Six-step path from an outsider's pull request through the CI job deploy-preview, the AWS role shop-deploy, the group shop-deployers and the ServiceAccount platform/provisioner to the AWS role shop-provisioner, which administers the AWS account" width="100%">
+
+```bash
+permtrail scan ./manifests --terraform ./infra --pipeline pipeward-report/report.json --repository ORG/NAME
+```
+
+- `--terraform` reads AWS **trust policies**, EKS access entries, Pod Identity associations and
+  administrator roles. An annotation that the trust policy refuses no longer draws a path.
+- `--pipeline` reads a [Pipeward](https://github.com/mk12002/pipeward) report, which says which CI
+  jobs somebody without any access can take over.
+
+Both are optional, work alone, and need no network. The project in the picture is in
+[`examples/pipeline-to-cloud/`](examples/pipeline-to-cloud/). Details and limits:
+[`docs/CLOUD_AND_CI.md`](docs/CLOUD_AND_CI.md).
+
 ## Use it in CI
 
 A live-cluster scanner tells you what is already deployed. By then the change has
@@ -341,9 +361,9 @@ permtrail scan <path>
     --verbose                        explain every step of each path
     --quiet / --stdout / --no-gitignore
 
-permtrail paths <path> --from SUBJECT --to {cluster-admin,node,secrets,cloud,any}
+permtrail paths <path> --from SUBJECT --to {cluster-admin,node,secrets,cloud,cloud-admin,any}
 permtrail diff <baseline> <candidate> [--fail-on-new-path] [--fail-on-new P0..P3]
-                                    [--json | --markdown]
+                                    [--json | --markdown] [--baseline-terraform PATH]
 permtrail fix <path> [--steps N] [--json]
 permtrail graph <path> --format {json,dot,bloodhound}
 permtrail rules list [--json]
@@ -362,6 +382,10 @@ takes `--require-complete`, which finishes the report and then exits `1` when a 
 could not be read in full or nothing was analyzed, so a wrong path cannot pass as a
 clean result. `--strict` stops with `2` instead. Without either, such a result is
 labelled as partial or not scored, and the exit code does not change.
+
+The same commands take `--terraform PATH`, `--pipeline FILE`, `--repository ORG/NAME` and
+`--deploy-account NAMESPACE/NAME`, described in
+[`docs/CLOUD_AND_CI.md`](docs/CLOUD_AND_CI.md). `--from outsider` and `--from ROLE` then work too.
 
 Exit codes: `0` clean, `1` gate tripped, `2` usage or configuration error.
 
@@ -393,7 +417,7 @@ it.
 | E9 | `create serviceaccounts/token` → mint another identity's token | HIGH |
 | E10 | `nodes/proxy`, even with only `get` → the kubelet API → every pod on the node | CRITICAL |
 | E11 | Create + approve a CSR → a client cert for almost any user or group | CRITICAL |
-| E12 | Write admission webhooks or a MutatingAdmissionPolicy → rewrite every object admitted (validating webhooks only: read every Secret written, HIGH) | CRITICAL |
+| E12 | Write admission webhooks or a MutatingAdmissionPolicy → rewrite every object admitted (validating webhooks only: read the Secrets written from then on, HIGH) | CRITICAL |
 | E13 | Write the provider's identity-mapping ConfigMap in `kube-system` | CRITICAL |
 | E14 | `create persistentvolumes` → a hostPath PV → the node filesystem | HIGH |
 | E15 | `update`/`patch namespaces` → remove the pod-security label | MEDIUM |
@@ -404,9 +428,11 @@ binding to `cluster-admin`, `admin` or `edit` is understood although no manifest
 defines them. It also knows the **groups the API server assigns implicitly**: a
 role granted to `system:serviceaccounts:app` reaches every account in `app`.
 
-**Boundary (X1, C1)** an internet-facing workload (LoadBalancer, NodePort,
-Ingress or Gateway route) at the start of a path, and a cloud identity (EKS IRSA,
-GKE or Azure workload identity) that another subject can become.
+**Boundary (X1, X2, C1, C2)** an internet-facing workload (LoadBalancer, NodePort,
+Ingress or Gateway route) or a CI job that an outsider can take over at the start of a path; a
+cloud identity (EKS IRSA or Pod Identity, GKE or Azure workload identity) that another subject
+can become; and an AWS trust policy that accepts any repository, account or ServiceAccount.
+X2 and C2 need the [extra input](docs/CLOUD_AND_CI.md).
 
 **Pod security (P1–P8)** privileged containers, host namespaces and
 `shareProcessNamespace`, hostPath mounts, privilege escalation, capabilities,
@@ -441,13 +467,13 @@ adopted here: [`docs/PRIOR_ART.md`](docs/PRIOR_ART.md).
 
 **Measured head-to-head.** Run on nine real public Helm charts, kube-score
 produced 408 findings and **zero** about RBAC or escalation paths — it lints pods
-one at a time. Permtrail found 72 escalation paths on the same input, including
+one at a time. Permtrail found 67 escalation paths on the same input, including
 `argo-cd/argocd-application-controller → cluster-admin` and
 `cert-manager/cert-manager-cainjector → cluster-admin`. Full method and numbers:
 [`docs/COMPARISON.md`](docs/COMPARISON.md).
 
 <p align="center">
-  <img src="docs/images/three-facts.svg" alt="9 real Helm charts scanned. 0 RBAC findings from a popular linter. 72 escalation paths found by Permtrail." width="90%">
+  <img src="docs/images/three-facts.svg" alt="9 real Helm charts scanned. 0 RBAC findings from a popular linter. 67 escalation paths found by Permtrail." width="90%">
 </p>
 
 ## How it works
@@ -459,6 +485,8 @@ flowchart LR
         L --> WL[workloads]
         L --> NW[network]
         L --> EX[exposure]
+        TF[Terraform<br/>optional]
+        PW[Pipeward report<br/>optional]
     end
     subgraph core["core/"]
         G[privilege graph<br/>deterministic search]
@@ -466,7 +494,7 @@ flowchart LR
     end
     subgraph rules["rules/"]
         E[escalation E1–E16]
-        X[boundary X1, C1]
+        X[boundary X1, X2, C1, C2]
         P[podsec P1–P8]
         N[isolation N1–N3]
         H[hygiene H1–H5]
@@ -481,6 +509,8 @@ flowchart LR
     WL --> G
     NW --> G
     EX --> X
+    TF --> G
+    PW --> G
     G --> X --> RK
     G --> E --> G
     G --> P
@@ -550,9 +580,9 @@ Read these before you rely on a clean scan. They are in the report too, and in
    explains the route; whether to act is your call. See
    [`docs/CALIBRATION.md`](docs/CALIBRATION.md).
 
-8. **Custom-resource and cloud paths stop at what manifests say.** E16 does not
-   read Argo CD project restrictions, and C1 does not know what a cloud role may
-   do.
+8. **Custom-resource and cloud paths stop at what the files say.** E16 does not
+   read Argo CD project restrictions. What a cloud role may do is only known for AWS, only with
+   `--terraform`, and only as far as "administers the account".
 
 Permtrail belongs *upstream* of admission control, not instead of it. Kyverno and
 Gatekeeper stop a deployment; Permtrail is a report that helps you review one.
@@ -601,6 +631,7 @@ project on an unverified finding. Permtrail reports escalation paths. It never w
 | [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) | Permtrail's threat model for itself, and how each guarantee is enforced |
 | [`SECURITY.md`](SECURITY.md) | Vulnerability reporting policy and the hardening guarantees |
 | [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) | Suppressions, custom rules and baselines |
+| [`docs/CLOUD_AND_CI.md`](docs/CLOUD_AND_CI.md) | Paths that begin in CI and end in the AWS account |
 | [`docs/CI_RECIPES.md`](docs/CI_RECIPES.md) | Gate recipes for GitHub, GitLab, Jenkins, pre-commit |
 | [`docs/CALIBRATION.md`](docs/CALIBRATION.md) | Results of calibrating against 9 real public Helm charts |
 | [`docs/COMPARISON.md`](docs/COMPARISON.md) | Reproducible head-to-head vs kube-score and checkov |

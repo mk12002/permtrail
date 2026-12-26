@@ -23,6 +23,9 @@ _KIND_BY_TYPE = {
     NodeType.SECRET: "Secret",
     NodeType.NAMESPACE: "Namespace",
     NodeType.CLOUD_IDENTITY: "CloudIdentity",
+    NodeType.CLOUD_ADMIN: "CloudAdmin",
+    NodeType.CI_JOB: "CIJob",
+    NodeType.OUTSIDER: "Outsider",
 }
 
 

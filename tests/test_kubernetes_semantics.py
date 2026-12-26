@@ -107,6 +107,11 @@ def test_a_validating_webhook_leads_to_secrets_only(tmp_path):
     assert finding.confidence is Confidence.MEDIUM
     terminals = {p.terminal.node_type.value for p in report.paths if p.source.name == "tester"}
     assert terminals == {"Secret"}
+    # It never sees a Secret that nobody writes again, so this is not "all secrets" and not P0.
+    assert finding.priority.name == "P1"
+    labels = {p.terminal.label() for p in report.paths if p.source.name == "tester"}
+    assert labels == {"secrets(cluster-wide): <secrets written from now on>"}
+    assert not [p for p in report.critical_paths() if p.source.name == "tester"]
 
 
 def test_a_mutating_webhook_still_leads_to_cluster_admin(tmp_path):

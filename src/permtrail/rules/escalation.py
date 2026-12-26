@@ -29,6 +29,7 @@ from typing import Any, TypeVar
 
 from permtrail.core.models import (
     ALL_SECRETS,
+    FUTURE_SECRETS,
     Confidence,
     Edge,
     EdgeType,
@@ -1569,12 +1570,12 @@ def _validating_webhook_only(
     permission = _describe_permission(matched)
     limits = (
         "A ValidatingWebhookConfiguration can read and reject objects but not change them, so "
-        "Permtrail derives a path to Secrets and none to cluster-admin."
+        "Permtrail derives a path to the Secrets written from now on, and none to cluster-admin."
     )
     ctx.add_edge(
         Edge(
             source=grant.subject.to_node(),
-            target=NodeRef.secret(ALL_SECRETS, None),
+            target=NodeRef.secret(FUTURE_SECRETS, None),
             edge_type=EdgeType.CAN_READ_SECRET,
             justification=(
                 f"{grant.subject.label()} can {permission} {grant.scope_label()}, granted by "
@@ -1602,6 +1603,7 @@ def _validating_webhook_only(
             ),
             node=grant.subject.to_node(),
             cluster_scoped=True,
+            base_priority=Priority.P1,  # not the P0 of a webhook that can rewrite objects
             details=(f"Grant: {grant.rule.describe()}", limits, *_fix_hint(grant)),
         )
     )

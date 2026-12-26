@@ -50,7 +50,7 @@ Reachability is easy; making it *sound* is not. Three things dominate:
 
 Because the output is a set of *paths*, not a count of lints, the tool can be
 evaluated against other tools on the same input: on nine real charts, kube-score
-and checkov produced zero escalation paths; Permtrail produced 72, each an
+and checkov produced zero escalation paths; Permtrail produced 67, each an
 identity → terminal chain with cited evidence. That comparison is reproducible
 (see [benchmarks](../benchmarks/index.md)) and is the seed of a shared benchmark
 for RBAC-escalation detection.

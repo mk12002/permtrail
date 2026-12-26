@@ -12,6 +12,7 @@ import html
 import re
 
 from permtrail.core.diff import DiffReport, score_text
+from permtrail.core.display import inert
 from permtrail.core.models import Finding, Path, Report
 from permtrail.core.redaction import redact_text
 from permtrail.emitters.json_emitter import headline_sentence
@@ -30,7 +31,7 @@ _BREAK = "\u200b"
 
 def safe_html(text: object) -> str:
     """Escape untrusted text for use inside an HTML element."""
-    flat = " ".join(redact_text(str(text)).split())
+    flat = " ".join(inert(redact_text(str(text))).split())
     if len(flat) > MAX_TEXT:
         flat = flat[: MAX_TEXT - 3] + "..."
     flat = flat.replace("://", f":{_BREAK}//").replace("www.", f"www{_BREAK}.")
@@ -81,8 +82,7 @@ def _findings(title: str, rows: list[tuple[str, Finding]]) -> list[str]:
         "|---|---|---|---|---|",
     ]
     for priority, finding in rows[:MAX_FINDINGS]:
-        namespace = finding.resource_namespace or "cluster"
-        resource = f"{finding.resource_kind} {namespace}/{finding.resource_name}"
+        resource = f"{finding.resource_kind} {finding.place}"
         lines.append(
             f"| {priority} | {md(finding.rule_id)} | {md(resource)} "
             f"| {md(finding.evidence.location())} | {md(finding.title)} |"

@@ -8,6 +8,7 @@ findings to it; they never re-parse and never reach outside it.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from permtrail.core.graph import PrivilegeGraph
 from permtrail.core.models import Edge, Finding, NodeRef
@@ -20,6 +21,9 @@ from permtrail.parsers.network import (
 )
 from permtrail.parsers.rbac import Grant, RBACIndex, SubjectRef
 from permtrail.parsers.workloads import WorkloadDef
+
+if TYPE_CHECKING:
+    from permtrail.rules.external import CloudLink
 
 
 @dataclass(frozen=True)
@@ -79,6 +83,9 @@ class AnalysisContext:
     #: Node ids of ServiceAccounts worth becoming. Filled by delegation.prepare,
     #: which knows which permissions produce an edge.
     useful_accounts: set[str] = field(default_factory=set)
+    #: (namespace, name) of an account -> the cloud identities it can become. Filled by
+    #: rules.external before any other rule runs.
+    cloud_links: dict[tuple[str, str], list[CloudLink]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         for workload in self.workloads:

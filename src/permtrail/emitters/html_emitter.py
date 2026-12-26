@@ -16,8 +16,10 @@ from __future__ import annotations
 import html
 from collections.abc import Sequence
 
+from permtrail.core.display import inert
 from permtrail.core.models import (
     ALL_SECRETS,
+    FUTURE_SECRETS,
     Edge,
     Finding,
     NodeRef,
@@ -40,6 +42,9 @@ _NODE_FILL = {
     NodeType.NODE: ("#fbeaea", "#bf3f3f", "#8a2323"),
     NodeType.CLUSTER_ADMIN: ("#f6e6f6", "#9b3f9b", "#6d1f6d"),
     NodeType.CLOUD_IDENTITY: ("#e4f3f6", "#2b8296", "#195766"),
+    NodeType.CLOUD_ADMIN: ("#f6e6f6", "#9b3f9b", "#6d1f6d"),
+    NodeType.CI_JOB: ("#f1ecfb", "#6b4fb3", "#46337a"),
+    NodeType.OUTSIDER: ("#fbeaea", "#bf3f3f", "#8a2323"),
     NodeType.ROLE: ("#eef0f4", "#5a6478", "#39404e"),
     NodeType.NAMESPACE: ("#eef0f4", "#5a6478", "#39404e"),
 }
@@ -53,7 +58,7 @@ _PRIORITY_CLASS = {
 
 
 def esc(text: object) -> str:
-    return html.escape(redact_text(str(text)), quote=True)
+    return html.escape(inert(redact_text(str(text))), quote=True)
 
 
 # --------------------------------------------------------------------------
@@ -72,13 +77,24 @@ def _node_lines(node: NodeRef) -> tuple[str, str]:
         return ("terminal", "cluster-admin")
     if node.node_type is NodeType.NODE:
         return ("terminal", "cluster node")
+    if node.node_type is NodeType.CLOUD_ADMIN:
+        return ("terminal", "AWS account administrator")
+    if node.node_type is NodeType.OUTSIDER:
+        return ("outsider", "no access to the project")
+    if node.node_type is NodeType.CI_JOB:
+        job, _, file = node.name.partition(" (")
+        file = file.rstrip(")").rsplit("/", 1)[-1]
+        return (f"CI job in {file}", job)
     if node.node_type is NodeType.CLOUD_IDENTITY:
         # ARNs are long and their tail is the informative end.
         name = node.name if len(node.name) <= 42 else "..." + node.name[-39:]
         return (f"{node.subkind} identity", name)
     if node.node_type is NodeType.SECRET:
         scope = node.namespace or "cluster-wide"
-        name = "every secret" if node.name == ALL_SECRETS else node.name
+        name = {
+            ALL_SECRETS: "every secret",
+            FUTURE_SECRETS: "secrets written from now on",
+        }.get(node.name, node.name)
         return ("secrets", f"{scope}: {name}")
     if node.node_type is NodeType.WORKLOAD:
         return (str(node.subkind), f"{node.namespace}/{node.name}")
@@ -244,7 +260,6 @@ def _finding_row(finding: Finding) -> str:
     else:
         path_cell = '<span class="muted">&mdash;</span>'
 
-    namespace = finding.resource_namespace or "cluster"
     details = "".join(f"<li>{esc(d)}</li>" for d in finding.details)
     corroborating = (
         f'<p class="muted">Also flagged here: {esc(", ".join(context.corroborating_rules))}</p>'
@@ -257,7 +272,7 @@ def _finding_row(finding: Finding) -> str:
         f"{esc(finding.priority.value)}</span></td>"
         f"<td><code>{esc(finding.rule_id)}</code></td>"
         f"<td><strong>{esc(finding.resource_kind)}</strong><br>"
-        f'<span class="muted">{esc(namespace)}/{esc(finding.resource_name)}</span></td>'
+        f'<span class="muted">{esc(finding.place)}</span></td>'
         f'<td><code class="loc">{esc(finding.evidence.location())}</code></td>'
         f'<td><span class="sev sev-{finding.severity.value.lower()}">'
         f"{esc(finding.severity.value)}</span><br>"

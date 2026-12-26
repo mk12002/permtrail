@@ -1,0 +1,178 @@
+{
+  "attack_paths": [
+    {
+      "cloud_identities": [
+        {
+          "identity": "arn:aws:iam::111122223333:role/shop-deploy",
+          "provider": "AWS IAM role"
+        }
+      ],
+      "confidence": "MEDIUM",
+      "entry": "An outsider triggers the 'pull_request_target' event (attacker-controllable input)",
+      "environment": "",
+      "finding_fingerprints": [
+        "31aec2dca4643b1723c4"
+      ],
+      "hops": [
+        {
+          "description": "An outsider triggers the 'pull_request_target' event (attacker-controllable input)",
+          "file_path": ".github/workflows/preview.yml",
+          "label": "entry",
+          "line": 4
+        },
+        {
+          "description": "R1 pwn-request: attacker-controlled PR code is checked out and executed",
+          "file_path": ".github/workflows/preview.yml",
+          "label": "foothold",
+          "line": 16
+        },
+        {
+          "description": "Can mint OIDC tokens (cloud federation / trusted publishing)",
+          "file_path": ".github/workflows/preview.yml",
+          "label": "capability",
+          "line": 6
+        }
+      ],
+      "id": "AP-139b46477c",
+      "impact": [
+        "obtain cloud credentials / publish packages via OIDC"
+      ],
+      "job": "deploy-preview",
+      "severity": "CRITICAL",
+      "title": "pwn-request in 'deploy-preview' -> oidc"
+    }
+  ],
+  "baselined": [],
+  "file_scores": {
+    ".github/workflows/preview.yml": 0
+  },
+  "files_scanned": [
+    ".github/workflows/preview.yml"
+  ],
+  "findings": [
+    {
+      "base_severity": "HIGH",
+      "confidence": "MEDIUM",
+      "escalated": false,
+      "evidence": "trigger pull_request_target + checkout of PR head at step 'actions/checkout@v4'",
+      "file_path": ".github/workflows/preview.yml",
+      "fingerprint": "31aec2dca4643b1723c4",
+      "job_name": "deploy-preview",
+      "key_path": "jobs.deploy-preview.steps[0]",
+      "kind": "pwn-request",
+      "line": 16,
+      "message": "Job 'deploy-preview' runs on pull_request_target (secrets and a privileged token available) and checks out PR-head code \u2014 attacker-controlled code executes in a privileged context (pwn-request pattern). This actions/checkout version carries GitHub's 2026 fork-checkout protection, which refuses fork code here at run time \u2014 the job is currently blocked or broken rather than exploitable, but any manual git checkout would bypass it.",
+      "priority": "P0",
+      "remediation": "Split the workflow: build/test untrusted PR code under the unprivileged pull_request event and pass results as data; keep privileged jobs from checking out or executing PR-head refs. For comment-triggered workflows, verify the commenter's repository permission (not author_association), pin the exact head SHA, and run without secrets.",
+      "rule_id": "R1",
+      "severity": "HIGH",
+      "step_name": "actions/checkout@v4",
+      "untrusted_reachable": true
+    },
+    {
+      "base_severity": "HIGH",
+      "confidence": "HIGH",
+      "escalated": true,
+      "evidence": "uses: aws-actions/configure-aws-credentials@v4",
+      "file_path": ".github/workflows/preview.yml",
+      "fingerprint": "50ac0493413db3fed27c",
+      "job_name": "deploy-preview",
+      "key_path": "jobs.deploy-preview.steps[1].uses",
+      "kind": "unpinned-third-party",
+      "line": 19,
+      "message": "Third-party action 'aws-actions/configure-aws-credentials' is pinned to a mutable reference (@v4). A compromised or retagged release changes what this pipeline executes.",
+      "priority": "P0",
+      "remediation": "Pin to a full commit SHA (uses: owner/action@<40-hex-sha> with a version comment) and update via a dependency bot; tags and branches are mutable. On GitHub, a lockfile made by `gh actions-lock` pins actions as well.",
+      "rule_id": "R3",
+      "severity": "CRITICAL",
+      "step_name": "aws-actions/configure-aws-credentials@v4",
+      "untrusted_reachable": true
+    },
+    {
+      "base_severity": "HIGH",
+      "confidence": "HIGH",
+      "escalated": false,
+      "evidence": "id-token: write in an untrusted-reachable job",
+      "file_path": ".github/workflows/preview.yml",
+      "fingerprint": "fc3e2a6cb17099bc76e4",
+      "job_name": "deploy-preview",
+      "key_path": "permissions",
+      "kind": "oidc-untrusted",
+      "line": 6,
+      "message": "Job 'deploy-preview' can mint OIDC tokens (id-token: write) while reachable from an untrusted trigger (workflow triggered by pull_request_target). Code execution in this job becomes federated cloud access or package-registry trusted publishing \u2014 the pivot used in 2026 npm supply-chain compromises.",
+      "priority": "P0",
+      "remediation": "Grant id-token: write only to a dedicated job that runs on trusted events (push to a protected branch, release), behind a protected environment, and scope cloud trust policies to that workflow, ref and environment.",
+      "rule_id": "R4",
+      "severity": "HIGH",
+      "step_name": null,
+      "untrusted_reachable": true
+    },
+    {
+      "base_severity": "MEDIUM",
+      "confidence": "HIGH",
+      "escalated": true,
+      "evidence": "uses: actions/checkout@v4",
+      "file_path": ".github/workflows/preview.yml",
+      "fingerprint": "87c5ffd634efd592c09b",
+      "job_name": "deploy-preview",
+      "key_path": "jobs.deploy-preview.steps[0].uses",
+      "kind": "unpinned-first-party",
+      "line": 16,
+      "message": "First-party action 'actions/checkout' is pinned to a mutable reference (@v4). A compromised or retagged release changes what this pipeline executes.",
+      "priority": "P1",
+      "remediation": "Pin to a full commit SHA (uses: owner/action@<40-hex-sha> with a version comment) and update via a dependency bot; tags and branches are mutable. On GitHub, a lockfile made by `gh actions-lock` pins actions as well.",
+      "rule_id": "R3",
+      "severity": "HIGH",
+      "step_name": "actions/checkout@v4",
+      "untrusted_reachable": true
+    },
+    {
+      "base_severity": "LOW",
+      "confidence": "MEDIUM",
+      "escalated": false,
+      "evidence": "actions/checkout without persist-credentials: false",
+      "file_path": ".github/workflows/preview.yml",
+      "fingerprint": "09b96d012aad1c6e20b6",
+      "job_name": "deploy-preview",
+      "key_path": "jobs.deploy-preview.steps[0]",
+      "kind": "credential-persistence",
+      "line": 16,
+      "message": "actions/checkout in job 'deploy-preview' persists the repository token on disk (the default: .git/config, or a separate file under $RUNNER_TEMP since checkout v6) in a workflow reachable from PR-driven events \u2014 later steps and checked-out tooling can read it from disk.",
+      "priority": "P3",
+      "remediation": "Add 'persist-credentials: false' to the checkout step unless a later step genuinely needs the persisted token.",
+      "rule_id": "R1",
+      "severity": "LOW",
+      "step_name": "actions/checkout@v4",
+      "untrusted_reachable": true
+    }
+  ],
+  "generated_at": "2026-12-25T18:29:47+00:00",
+  "platforms": [
+    "github"
+  ],
+  "skipped": [],
+  "summary": {
+    "attack_paths_total": 1,
+    "baselined_total": 0,
+    "coverage": "complete",
+    "files_total": 1,
+    "files_unread": [],
+    "findings_total": 5,
+    "grade": "F",
+    "priority_counts": {
+      "P0": 3,
+      "P1": 1,
+      "P2": 0,
+      "P3": 1
+    },
+    "score": 0,
+    "score_formula": "file score = max(0, 100 - sum over each (check, priority) group of w * min(2, 1 + (n - 1)/4)) per pipeline file, w = 50/20/5/1 for P0/P1/P2/P3 and n = findings in the group (repeats count at quarter weight, at most double); repository score = the weakest file's score (an attacker needs one way in); INFO and baselined findings excluded; if a file could not be read, the score is at most 99 and there is no grade",
+    "suppressed_total": 0
+  },
+  "suppressed": [],
+  "target": ".",
+  "tool": {
+    "name": "pipeward",
+    "version": "0.3.0"
+  }
+}

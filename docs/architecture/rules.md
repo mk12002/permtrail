@@ -22,7 +22,7 @@ Each E-rule encodes a way one identity becomes another, or reaches a terminal:
 | E9 | TokenRequest (`serviceaccounts/token`) → mint another identity's token |
 | E10 | `nodes/proxy`, even with only `get` → the kubelet API |
 | E11 | CSR create **and** approve → mint an arbitrary identity |
-| E12 | Admission webhook or MutatingAdmissionPolicy write → intercept every API request. A validating webhook alone cannot change objects, so it leads to Secrets (HIGH), not to cluster-admin |
+| E12 | Admission webhook or MutatingAdmissionPolicy write → intercept every API request. A validating webhook alone cannot change objects, so it leads to the Secrets written from then on (HIGH, P1), not to cluster-admin |
 | E13 | Provider identity-mapping ConfigMap write → map an identity into any group |
 | E14 | hostPath PersistentVolume creation **and** a pod to bind it → the node filesystem |
 | E15 | Namespace label write → switch off Pod Security admission |
@@ -32,11 +32,15 @@ Every escalation finding also carries a **remediation suggestion** synthesised
 from the offending rule (a narrowed rule for a wildcard/read, a removal for an
 RBAC write).
 
-## Boundary — X1 and C1
+## Boundary — X1, X2, C1 and C2
 
 X1 reports a workload that is reachable from outside the cluster and starts a path
 to a critical target. C1 reports a ServiceAccount with a cloud identity that some
 *other* subject can become; using your own workload identity is not a finding.
+
+X2 and C2 need [extra input](../CLOUD_AND_CI.md). X2 reports a CI job that an outsider can take
+over and that leads into the cluster or to a cloud role. C2 reports an AWS trust policy that
+accepts any repository on GitHub, any ServiceAccount in the cluster, or any AWS account.
 
 ## Pod security — P1–P8
 

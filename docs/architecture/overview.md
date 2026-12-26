@@ -11,10 +11,12 @@ flowchart TD
     B --> C2[parsers/workloads.py<br/>controllers → podSpec]
     B --> C4[parsers/exposure.py<br/>Services, Ingresses, routes]
     B --> C3[parsers/network.py<br/>NetworkPolicy coverage +<br/>admission mode/target/scope]
-    C1 --> D[rules/*<br/>E1–E16, X1, C1, P1–P8, N1–N3, H1–H5<br/>+ your own rules]
+    C1 --> D[rules/*<br/>E1–E16, X1, X2, C1, C2, P1–P8, N1–N3, H1–H5<br/>+ your own rules]
     C2 --> D
     C3 --> D
     C4 --> D
+    T[parsers/hcl.py, tfeval.py, cloud.py<br/>Terraform, optional] --> D
+    W[parsers/pipeline.py<br/>Pipeward report, optional] --> D
     D --> E[core/graph.py<br/>PrivilegeGraph + deterministic search]
     E --> F[core/risk.py<br/>path-aware priority +<br/>saturating posture score]
     F --> G[emitters/*<br/>JSON · HTML · SARIF · Markdown · graph]
@@ -42,6 +44,11 @@ manifest with `{{ }}` only in its *values* is analyzed normally.
   *target*, and *scope*.
 - **Exposure** ([`parsers/exposure.py`](https://github.com/mk12002/permtrail/blob/main/src/permtrail/parsers/exposure.py))
   works out which workloads are reachable from outside the cluster.
+
+Two more read [optional input](../CLOUD_AND_CI.md). `parsers/hcl.py` reads Terraform's language,
+`parsers/tfeval.py` works out values without running Terraform, and `parsers/cloud.py` turns them
+into roles, trusts and cluster access. `parsers/pipeline.py` reads a Pipeward report.
+`rules/external.py` joins both to the graph.
 
 The RBAC parser also fills in what manifests leave out: the rules of the roles
 Kubernetes creates itself (`data/builtin_cluster_roles.json`, generated from

@@ -13,6 +13,19 @@ repository root.
 
 Both are **inert**: they declare RBAC, they run nothing.
 
+## From a pull request to the cloud account
+
+[`pipeline-to-cloud/`](pipeline-to-cloud/) is a small project with a workflow, Terraform and
+manifests. Each file has one ordinary mistake; together an outsider's pull request reaches the
+administrator of the AWS account. `pipeward-report.json` is the real output of
+[Pipeward](https://github.com/mk12002/pipeward) 0.3.0 for that workflow. Do not deploy any of it.
+
+```bash
+cd examples/pipeline-to-cloud
+permtrail scan k8s --terraform infra --pipeline pipeward-report.json
+permtrail paths k8s --terraform infra --pipeline pipeward-report.json --from outsider --to cloud-admin
+```
+
 ## Command line
 
 ```bash

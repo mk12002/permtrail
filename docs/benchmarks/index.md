@@ -50,10 +50,10 @@ the current engine.
 |---|---|
 | Manifests scanned | 374 |
 | Total findings | 224 |
-| P0 findings | 65 |
-| Escalation paths | 72 |
-| Posture range | 13–93 (median 31) |
-| Slowest scan | about 6 s (kyverno, ~88k lines) |
+| P0 findings | 61 |
+| Escalation paths | 67 |
+| Posture range | 13–93 (median 32) |
+| Slowest scan | about 5 s (kyverno, ~88k lines) |
 
 Real escalation paths in shipped software — each verifiable at file:line:
 
@@ -72,7 +72,7 @@ Same corpus, three tools:
 |---|---|---|---|
 | kube-score | 408 | 0 (no RBAC checks) | **0** |
 | checkov | 366 failed checks (405 resources) | ~58 RBAC-relevant | **0** (per-resource lints) |
-| **Permtrail** | 224 | the whole tool | **72 paths** (86 escalation findings) |
+| **Permtrail** | 224 | the whole tool | **67 paths** (86 escalation findings) |
 
 The distinction is the last column: kube-score has no RBAC checks; checkov *does*
 and they fire — but neither resolves a **subject → cluster-admin chain**. A

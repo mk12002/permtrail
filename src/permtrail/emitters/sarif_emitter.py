@@ -12,6 +12,7 @@ If you need the graph, read the JSON. The SARIF is for the merge gate.
 
 from __future__ import annotations
 
+import posixpath
 from typing import Any
 
 from permtrail.core.models import Finding, Path, Report, Severity
@@ -120,6 +121,11 @@ def _related_locations(path: Path | None, prefix: str) -> list[dict[str, Any]]:
     return related
 
 
+def _from_root(prefix: str, file: str) -> str:
+    """``infra/../ci/x.yml`` as ``ci/x.yml``: files given besides the scanned folder."""
+    return posixpath.normpath(prefix + file) if "../" in file else prefix + file
+
+
 def build_document(report: Report) -> dict[str, Any]:
     report.sort()
     rule_index = {spec.id: i for i, spec in enumerate(rule_specs(report))}
@@ -138,7 +144,7 @@ def build_document(report: Report) -> dict[str, Any]:
             "ruleId": finding.rule_id,
             "level": _LEVEL_BY_SEVERITY[finding.severity],
             "message": {"text": _message(finding, path)},
-            "locations": [_location(prefix + finding.evidence.file, finding.evidence.line)],
+            "locations": [_location(_from_root(prefix, finding.evidence.file), finding.evidence.line)],
             "partialFingerprints": {"permtrailFindingId/v2": finding.fingerprint},
             "properties": {
                 "priority": finding.priority.value,

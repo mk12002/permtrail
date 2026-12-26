@@ -19,8 +19,10 @@ import os
 import re
 import sys
 from collections.abc import Iterable, Sequence
+from dataclasses import replace
+from functools import partial
 from pathlib import Path as FsPath
-from typing import NoReturn, TextIO
+from typing import NoReturn, TextIO, cast
 
 from permtrail import __version__
 from permtrail.core import diff, engine, plan
@@ -32,6 +34,7 @@ from permtrail.core.config import (
     path_is_accepted,
     report_date,
 )
+from permtrail.core.display import InertStream
 from permtrail.core.graph import terminal_predicate_for
 from permtrail.core.models import Finding, FixStep, Path, Priority, Report
 from permtrail.emitters.graph_emitter import GRAPH_FORMATS, render_graph
@@ -39,9 +42,11 @@ from permtrail.emitters.html_emitter import render_html
 from permtrail.emitters.json_emitter import headline_sentence, render_json
 from permtrail.emitters.markdown_emitter import render_diff_markdown, render_markdown
 from permtrail.emitters.sarif_emitter import render_sarif
+from permtrail.parsers import cloud, pipeline
 from permtrail.parsers.loader import decode
 from permtrail.rules import catalog
 from permtrail.rules.context import AnalysisOptions
+from permtrail.rules.external import ExternalInput
 
 EXIT_OK = 0
 EXIT_GATE = 1
@@ -198,10 +203,9 @@ def _print_findings(report: Report, style: Style, out: TextIO, limit: int = 15) 
                 f"  [{marker}: {finding.path_context.shortest_path_length} step(s) to "
                 f"{finding.path_context.terminal_label}]"
             )
-        namespace = finding.resource_namespace or "cluster"
         out.write(
             f"  {style.priority(finding.priority)} {style.bold(finding.rule_id)} "
-            f"{finding.resource_kind} {namespace}/{finding.resource_name}"
+            f"{finding.resource_kind} {finding.place}"
             f"{on_path}\n"
             f"     {style.dim(finding.evidence.location())}  {finding.title}\n"
         )
@@ -305,7 +309,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--to",
         dest="terminal",
         default="cluster-admin",
-        help="terminal: cluster-admin, node, secrets, cloud or any (default: cluster-admin)",
+        help="terminal: cluster-admin, node, secrets, cloud, cloud-admin or any (default: cluster-admin)",
     )
     paths.add_argument("--max-depth", type=int, default=6, help="path search depth (default: 6)")
     paths.add_argument(
@@ -344,6 +348,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_config_flag(diff)
     _add_strict_flag(diff)
+    diff.add_argument(
+        "--baseline-terraform",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help="Terraform as it was before, when that changed too (default: same as --terraform)",
+    )
     _add_common_analysis_flags(diff)
 
     fix = subparsers.add_parser(
@@ -492,6 +503,35 @@ def _add_common_analysis_flags(parser: argparse.ArgumentParser) -> None:
         action="store_false",
         help="include system: subjects and roles",
     )
+    outside = parser.add_argument_group("outside the cluster (optional)")
+    outside.add_argument(
+        "--terraform",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help=(
+            "folder with Terraform files, or the output of 'terraform show -json': read AWS "
+            "trust policies, EKS access entries and administrator roles (repeatable)"
+        ),
+    )
+    outside.add_argument(
+        "--pipeline",
+        metavar="FILE",
+        help="JSON report of Pipeward: continue its attack paths into the cluster and the cloud",
+    )
+    outside.add_argument(
+        "--repository",
+        metavar="ORG/NAME",
+        default="",
+        help="GitHub repository of that report, to match it with trust policies",
+    )
+    outside.add_argument(
+        "--deploy-account",
+        action="append",
+        default=[],
+        metavar="NS/NAME",
+        help="ServiceAccount the pipeline deploys with (repeatable)",
+    )
 
 
 def _analysis_options(args: argparse.Namespace) -> AnalysisOptions:
@@ -506,6 +546,51 @@ def _analysis_options(args: argparse.Namespace) -> AnalysisOptions:
 # --------------------------------------------------------------------------
 # Commands
 # --------------------------------------------------------------------------
+
+
+def _external(
+    args: argparse.Namespace, target: FsPath, terraform: Sequence[str] | None = None
+) -> ExternalInput:
+    """Read what was given besides manifests. Its file names become relative to ``target``."""
+    root = target if target.is_dir() else target.parent
+    for name in args.deploy_account:
+        if len([part for part in name.split("/") if part]) != 2 or name.count("/") != 1:
+            raise ConfigError(f"--deploy-account needs NAMESPACE/NAME, not {name!r}")
+    if args.repository and not re.fullmatch(r"[\w.-]+/[\w.-]+", args.repository):
+        raise ConfigError(f"--repository needs ORG/NAME, not {args.repository!r}")
+    given = ExternalInput(
+        repository=args.repository, deploy_accounts=tuple(dict.fromkeys(args.deploy_account))
+    )
+    try:
+        for name in args.terraform if terraform is None else terraform:
+            path = FsPath(name)
+            base = path if path.is_dir() else path.parent
+            given.cloud.add(cloud.read(path), partial(_placed, root, base))
+        if args.pipeline:
+            given.jobs = [
+                replace(
+                    job,
+                    evidence=replace(
+                        job.evidence, file=_seen_from(root, FsPath(job.evidence.file))
+                    ),
+                )
+                for job in pipeline.read(FsPath(args.pipeline))
+            ]
+    except (cloud.CloudConfigError, pipeline.PipelineReportError) as exc:
+        raise ConfigError(str(exc)) from exc
+    return given
+
+
+def _placed(root: FsPath, base: FsPath, file: str) -> str:
+    return _seen_from(root, base / file)
+
+
+def _seen_from(root: FsPath, path: FsPath) -> str:
+    """``path`` relative to the scanned folder, like every other file in a report."""
+    try:
+        return FsPath(os.path.relpath(path, root)).as_posix()
+    except ValueError:  # another drive on Windows
+        return path.as_posix()
 
 
 def _config(args: argparse.Namespace) -> Config:
@@ -563,6 +648,24 @@ def _load_baseline(path: FsPath) -> dict[str, Priority]:
         ) from exc
 
 
+def _planted_link(target: FsPath, out_dir: FsPath, names: Iterable[str]) -> FsPath | None:
+    """A link in the way of the report.
+
+    A project can contain the output folder, or a file in it, as a link to somewhere
+    else, so that scanning it would overwrite a file outside of it.
+    """
+    for name in names:
+        if (out_dir / name).is_symlink():
+            return out_dir / name
+    root = FsPath(os.path.abspath(target))
+    folder = FsPath(os.path.abspath(out_dir))
+    while folder != root and root in folder.parents:
+        if folder.is_symlink():
+            return folder
+        folder = folder.parent
+    return None
+
+
 def cmd_scan(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     target = FsPath(args.path)
     if not target.exists():
@@ -581,6 +684,7 @@ def cmd_scan(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
             analysis=_analysis_options(args),
             respect_gitignore=not args.no_gitignore,
             custom_rules=config.rules,
+            external=_external(args, target),
         )
     )
     report = result.report
@@ -596,6 +700,15 @@ def cmd_scan(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     else:
         out_dir = FsPath(args.out)
         written = []
+        linked = _planted_link(
+            FsPath(args.path), out_dir, [f"permtrail-report.{_suffix(f)}" for f in formats]
+        )
+        if linked is not None:
+            err.write(
+                f"permtrail: {linked} is a symbolic link, and the report would be written to where "
+                "it points. Remove it or choose another --out.\n"
+            )
+            return EXIT_USAGE
         try:
             out_dir.mkdir(parents=True, exist_ok=True)
             for fmt in formats:
@@ -733,10 +846,9 @@ def _gate(
         )
     )
     for finding in tripping[:10]:
-        namespace = finding.resource_namespace or "cluster"
         err.write(
             f"  {finding.priority.value} {finding.rule_id} {finding.resource_kind} "
-            f"{namespace}/{finding.resource_name}  {finding.evidence.location()}\n"
+            f"{finding.place}  {finding.evidence.location()}\n"
         )
     if len(tripping) > 10:
         err.write(f"  ... and {len(tripping) - 10} more\n")
@@ -756,7 +868,9 @@ def cmd_paths(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
 
     style = Style(out)
     result = engine.scan(
-        engine.ScanOptions(target=target, analysis=_analysis_options(args))
+        engine.ScanOptions(
+            target=target, analysis=_analysis_options(args), external=_external(args, target)
+        )
     )
     if _refused(args, result.report, err):
         return EXIT_USAGE
@@ -842,10 +956,16 @@ def cmd_diff(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     baseline, candidate = (
         engine.scan(
             engine.ScanOptions(
-                target=path, analysis=_analysis_options(args), custom_rules=config.rules
+                target=path,
+                analysis=_analysis_options(args),
+                custom_rules=config.rules,
+                external=_external(args, path, terraform),
             )
         )
-        for path in (baseline_path, candidate_path)
+        for path, terraform in (
+            (baseline_path, args.baseline_terraform or args.terraform),
+            (candidate_path, args.terraform),
+        )
     )
     for scanned in (baseline, candidate):
         apply_suppressions(scanned.report, config.suppressions)
@@ -904,10 +1024,9 @@ def _diff_gate(
                 )
             )
             for finding in tripping[:10]:
-                namespace = finding.resource_namespace or "cluster"
                 err.write(
                     f"  {finding.priority.value} {finding.rule_id} {finding.resource_kind} "
-                    f"{namespace}/{finding.resource_name}  {finding.evidence.location()}\n"
+                    f"{finding.place}  {finding.evidence.location()}\n"
                 )
             return EXIT_GATE
     return EXIT_OK
@@ -943,10 +1062,9 @@ def _print_diff(result: diff.DiffReport, style: Style, out: TextIO) -> None:
             f"\n{style.bold('Introduced findings')} ({len(result.introduced_findings)})\n"
         )
         for finding in result.introduced_findings[:15]:
-            namespace = finding.resource_namespace or "cluster"
             out.write(
                 f"  {style.priority(finding.priority)} {style.bold(finding.rule_id)} "
-                f"{finding.resource_kind} {namespace}/{finding.resource_name}\n"
+                f"{finding.resource_kind} {finding.place}\n"
                 f"     {style.dim(finding.evidence.location())}  {finding.title}\n"
             )
     if result.worsened_findings:
@@ -954,11 +1072,10 @@ def _print_diff(result: diff.DiffReport, style: Style, out: TextIO) -> None:
             f"\n{style.bold('More urgent than before')} ({len(result.worsened_findings)})\n"
         )
         for before, finding in result.worsened_findings[:15]:
-            namespace = finding.resource_namespace or "cluster"
             out.write(
                 f"  {before.value} -> {style.priority(finding.priority)} "
                 f"{style.bold(finding.rule_id)} {finding.resource_kind} "
-                f"{namespace}/{finding.resource_name}\n"
+                f"{finding.place}\n"
             )
     if result.accepted_paths:
         out.write(f"\n{len(result.accepted_paths)} new path(s) accepted by configuration\n")
@@ -980,7 +1097,11 @@ def cmd_fix(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     if not target.exists():
         err.write(f"permtrail: scan path does not exist: {target}\n")
         return EXIT_USAGE
-    result = engine.scan(engine.ScanOptions(target=target, analysis=_analysis_options(args)))
+    result = engine.scan(
+        engine.ScanOptions(
+            target=target, analysis=_analysis_options(args), external=_external(args, target)
+        )
+    )
     if _refused(args, result.report, err):
         return EXIT_USAGE
     steps = plan.build_fix_plan(result, max(1, args.steps))
@@ -1010,7 +1131,11 @@ def cmd_graph(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     if not target.exists():
         err.write(f"permtrail: scan path does not exist: {target}\n")
         return EXIT_USAGE
-    result = engine.scan(engine.ScanOptions(target=target, analysis=_analysis_options(args)))
+    result = engine.scan(
+        engine.ScanOptions(
+            target=target, analysis=_analysis_options(args), external=_external(args, target)
+        )
+    )
     if _refused(args, result.report, err):
         return EXIT_USAGE
     _warn(result.report, err)
@@ -1192,6 +1317,7 @@ def main(
     err = err if err is not None else sys.stderr
     _tolerate_narrow_encoding(out)
     _tolerate_narrow_encoding(err)
+    out, err = cast(TextIO, InertStream(out)), cast(TextIO, InertStream(err))
     parser = build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
 

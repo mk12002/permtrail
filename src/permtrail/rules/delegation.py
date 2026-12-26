@@ -99,10 +99,10 @@ def prepare(ctx: AnalysisContext) -> None:
             verdicts[grant.rule] = _is_powerful(grant.rule)
         if verdicts[grant.rule]:
             powerful.add(grant.subject.key)
-    for account in ctx.rbac.service_accounts.values():
+    for key, account in ctx.rbac.service_accounts.items():
         ref = account.to_ref()
         groups = {SubjectRef("Group", name).key for name in implicit_groups(ref)}
-        if account.cloud_identities or ref.key in powerful or groups & powerful:
+        if key in ctx.cloud_links or ref.key in powerful or groups & powerful:
             ctx.useful_accounts.add(account.to_node().id)
 
 
@@ -145,32 +145,6 @@ def derive_group_membership_edges(ctx: AnalysisContext) -> None:
                     ),
                     confidence=Confidence.HIGH,
                     evidence=held.evidence,
-                )
-            )
-
-
-def derive_cloud_identity_edges(ctx: AnalysisContext) -> None:
-    """ASSUMES_CLOUD_IDENTITY: workload identity carries a path out of the cluster."""
-    for key in sorted(ctx.rbac.service_accounts):
-        account = ctx.rbac.service_accounts[key]
-        if not ctx.options.in_scope(account.namespace):
-            continue
-        for provider, identity in account.cloud_identities:
-            ctx.add_edge(
-                Edge(
-                    source=account.to_node(),
-                    target=NodeRef.cloud_identity(provider, identity),
-                    edge_type=EdgeType.ASSUMES_CLOUD_IDENTITY,
-                    justification=(
-                        f"ServiceAccount {account.namespace}/{account.name} is annotated for "
-                        f"workload identity as {provider} {identity}. Anything holding this "
-                        "account's token can exchange it for that cloud identity's credentials, "
-                        "provided the cloud side trusts the account. What the identity may do is "
-                        "decided by cloud IAM, which Permtrail does not read."
-                    ),
-                    confidence=Confidence.MEDIUM,
-                    evidence=account.evidence,
-                    rule_id="C1",
                 )
             )
 
@@ -394,7 +368,8 @@ def c1_cloud_identity(ctx: AnalysisContext) -> None:
     in_scope = {node.id: node for node in ctx.source_subjects()}
     for key in sorted(ctx.rbac.service_accounts):
         account = ctx.rbac.service_accounts[key]
-        if not account.cloud_identities or not ctx.options.in_scope(account.namespace):
+        links = ctx.cloud_links.get(key, [])
+        if not links or not ctx.options.in_scope(account.namespace):
             continue
         node = account.to_node()
         reaching = sorted(
@@ -405,7 +380,9 @@ def c1_cloud_identity(ctx: AnalysisContext) -> None:
         if not reaching:
             continue
         hops, closest = reaching[0]
-        identities = ", ".join(f"{provider} {name}" for provider, name in account.cloud_identities)
+        identities = ", ".join(link.node.label() for link in links)
+        admins = [link.role for link in links if link.role is not None and link.role.admin]
+        reach = "".join(f" {r.name} administers its AWS account: {r.admin}." for r in admins[:3])
         ctx.add_finding(
             spec.finding(
                 resource_kind="ServiceAccount",
@@ -415,8 +392,9 @@ def c1_cloud_identity(ctx: AnalysisContext) -> None:
                 description=(
                     f"ServiceAccount {account.namespace}/{account.name} maps to {identities}, and "
                     f"{len(reaching)} other subject(s) can become it. The closest is {closest}, "
-                    f"in {hops} step(s)."
+                    f"in {hops} step(s).{reach}"
                 ),
+                severity=Severity.CRITICAL if admins else None,
                 node=node,
                 details=(
                     "Subjects that can reach it (first 5): "
@@ -465,6 +443,5 @@ def x1_exposed_entry_point(ctx: AnalysisContext, reaching: dict[str, str]) -> No
 def derive_all(ctx: AnalysisContext) -> None:
     """Run after the escalation rules, whose edges C1 reads."""
     derive_group_membership_edges(ctx)
-    derive_cloud_identity_edges(ctx)
     e15_namespace_labels(ctx)
     e16_custom_resources(ctx)

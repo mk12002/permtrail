@@ -18,7 +18,7 @@ abstract: |
   describe the graph model, fourteen escalation primitives, and the soundness
   measures that prevent invented paths (a single scope chokepoint, property-based
   testing, and admission-policy parsing by mode and target). On a corpus of nine
-  widely-used public Helm charts (374 rendered manifests), Permtrail reports 72
+  widely-used public Helm charts (374 rendered manifests), Permtrail reports 67
   escalation paths where two established manifest scanners — kube-score and checkov
   — report none, while completing the slowest scan in under six seconds.
 ---
@@ -246,11 +246,11 @@ offline on the same input.
 
 # 9. Results
 
-Across the nine charts Permtrail reported **224 findings**, of which **65** were
-priority P0, spanning **72 escalation paths**. Posture scores ranged from
+Across the nine charts Permtrail reported **224 findings**, of which **61** were
+priority P0, spanning **67 escalation paths**. Posture scores ranged from
 13 (argo-cd, an RBAC-heavy operator) to 93 (grafana, which holds little RBAC),
-with a median of 31. The slowest scan — kyverno, roughly 88,000 lines of rendered
-CRDs — completed in about six seconds; no scan exhausted the traversal budget.
+with a median of 32. The slowest scan — kyverno, roughly 88,000 lines of rendered
+CRDs — completed in about five seconds; no scan exhausted the traversal budget.
 
 Representative paths, each a real grant in the shipped chart verifiable at
 file:line:
@@ -273,7 +273,7 @@ On the same nine charts:
 |---|---|---|---|
 | kube-score | 408 | 0 (no RBAC checks) | 0 |
 | checkov | 366 failed checks (405 resources) | ~58 RBAC-relevant | 0 |
-| Permtrail | 224 | (the whole tool) | 72 |
+| Permtrail | 224 | (the whole tool) | 67 |
 
 kube-score produced four hundred findings and none concerned RBAC or escalation,
 because it lints pods one at a time. checkov *did* fire RBAC checks — wildcard

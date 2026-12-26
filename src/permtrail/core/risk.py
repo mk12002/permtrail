@@ -25,6 +25,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 
 from permtrail.core.models import (
+    FUTURE_SECRETS,
     Confidence,
     Finding,
     NodeRef,
@@ -43,6 +44,10 @@ from permtrail.core.models import (
 #: Rules that grant administrative power outright. No path is needed; the
 #: manifest *is* the compromise.
 DIRECT_ADMIN_RULES: frozenset[str] = frozenset({"H2", "H5"})
+
+#: Rules about an attacker who needs no credential at all, so the length of the path
+#: does not make it less urgent.
+OUTSIDER_RULES: frozenset[str] = frozenset({"X2"})
 
 #: Workload rules that describe hardening rather than a step in a chain. Being on
 #: a path makes them one level more urgent, never a P0: a missing memory limit on
@@ -78,6 +83,8 @@ BASE_PRIORITY: dict[str, Priority] = {
     # Boundary - X1 only fires on a complete path, so the path decides.
     "X1": Priority.P1,
     "C1": Priority.P1,
+    "C2": Priority.P1,
+    "X2": Priority.P1,
     # Pod security - serious misconfiguration, but not a chain on its own.
     "P1": Priority.P2,
     "P2": Priority.P2,
@@ -144,10 +151,17 @@ def path_priority(length: int, criticality: TerminalCriticality) -> Priority:
 
 
 def terminal_criticality(node: NodeRef) -> TerminalCriticality:
-    """Arriving at cluster-admin, a node, or cluster-wide secrets is CRITICAL."""
-    if node.node_type in (NodeType.CLUSTER_ADMIN, NodeType.NODE):
+    """Arriving at cluster-admin, a node, cluster-wide secrets or a cloud account is CRITICAL.
+
+    Secrets that only arrive when somebody writes them (a validating webhook) are HIGH.
+    """
+    if node.node_type in (NodeType.CLUSTER_ADMIN, NodeType.NODE, NodeType.CLOUD_ADMIN):
         return TerminalCriticality.CRITICAL
-    if node.node_type is NodeType.SECRET and node.namespace is None:
+    if (
+        node.node_type is NodeType.SECRET
+        and node.namespace is None
+        and node.name != FUTURE_SECRETS
+    ):
         return TerminalCriticality.CRITICAL
     return TerminalCriticality.HIGH
 
@@ -211,6 +225,8 @@ def assess_finding(finding: Finding) -> Priority:
             if promoted.rank < CROSS_LINK_CEILING.rank:
                 promoted = CROSS_LINK_CEILING
             priority = _worse(base, promoted)
+        elif finding.rule_id in OUTSIDER_RULES and criticality is TerminalCriticality.CRITICAL:
+            priority = Priority.P0
         else:
             priority = _worse(base, path_priority(ctx.shortest_path_length, criticality))
 
@@ -344,7 +360,7 @@ POSTURE_FORMULA = (
     "score = round(100 / (1 + penalty/100)), where penalty is the sum of: "
     "per critical-terminal path, 30 points at 1-2 hops, 18 at 3-4, 10 at 5+, "
     "scaled by confidence (HIGH 1.0 / MEDIUM 0.7 / LOW 0.4) and halved when the "
-    "terminal is namespace-scoped; paths after the 5 highest-penalty ones count at "
+    "terminal is less than the whole cluster; paths after the 5 highest-penalty ones count at "
     "25%. Plus per finding: P0 10, P1 5, P2 2, P3 0.5. "
     "The curve saturates rather than clamping, so a comprehensively compromised "
     "cluster scores in the low teens rather than flat zero - which keeps the score "

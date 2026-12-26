@@ -172,9 +172,11 @@ to Permtrail the way E16 knows Tekton and Argo CD.
 
 ### Deeper cloud and GitOps context
 
-C1 stops at the cloud identity's name. E16 does not read Argo CD AppProject
+For AWS, `--terraform` reads trust policies, EKS access and Pod Identity
+([Cloud and CI paths](CLOUD_AND_CI.md)). Google and Azure identities still stop at the name, and
+for AWS only "administers the account" is judged, not every permission. E16 does not read Argo CD AppProject
 restrictions or Flux tenancy settings, which can make its finding less serious
-than reported. EKS Pod Identity associations are not in manifests at all.
+than reported.
 
 ### A tree-wide formatter
 

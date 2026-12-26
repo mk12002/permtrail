@@ -23,7 +23,7 @@ import heapq
 from collections import deque
 from collections.abc import Callable, Iterable, Sequence
 
-from permtrail.core.models import Edge, NodeRef, NodeType, Path
+from permtrail.core.models import FUTURE_SECRETS, Edge, NodeRef, NodeType, Path
 
 #: Default maximum number of hops explored from any source.
 DEFAULT_MAX_DEPTH = 6
@@ -268,7 +268,8 @@ class PrivilegeGraph:
 
 
 def is_critical_terminal(node: NodeRef) -> bool:
-    """Total compromise: cluster-admin, the node, or cluster-wide secret access.
+    """Total compromise: cluster-admin, the node, cluster-wide secret access, or the
+    administrator of the cloud account.
 
     A *namespaced* secret node is deliberately not a terminal. It is a real step
     - reading a namespace's secrets can yield another identity's token - but
@@ -276,13 +277,24 @@ def is_critical_terminal(node: NodeRef) -> bool:
     actually cares about, and would let a narrowly-scoped ``resourceNames`` rule
     masquerade as total compromise.
     """
-    if node.node_type in (NodeType.CLUSTER_ADMIN, NodeType.NODE):
+    if node.node_type in (NodeType.CLUSTER_ADMIN, NodeType.NODE, NodeType.CLOUD_ADMIN):
         return True
-    return node.node_type is NodeType.SECRET and node.namespace is None
+    return (
+        node.node_type is NodeType.SECRET
+        and node.namespace is None
+        and node.name != FUTURE_SECRETS
+    )
 
 
-#: The default terminal set used by ``permtrail scan``.
-is_high_value_terminal = is_critical_terminal
+def is_high_value_terminal(node: NodeRef) -> bool:
+    """The default terminal set used by ``permtrail scan``.
+
+    The critical terminals, plus the Secrets a validating webhook would receive from
+    now on. That path is worth showing, but it is rated HIGH, not critical.
+    """
+    return is_critical_terminal(node) or (
+        node.node_type is NodeType.SECRET and node.name == FUTURE_SECRETS
+    )
 
 
 def is_any_secret_terminal(node: NodeRef) -> bool:
@@ -291,8 +303,8 @@ def is_any_secret_terminal(node: NodeRef) -> bool:
 
 
 def is_cloud_identity(node: NodeRef) -> bool:
-    """A cloud IAM role or service account a Kubernetes ServiceAccount maps to."""
-    return node.node_type is NodeType.CLOUD_IDENTITY
+    """A cloud IAM role or service account, or everything in the account."""
+    return node.node_type in (NodeType.CLOUD_IDENTITY, NodeType.CLOUD_ADMIN)
 
 
 def terminal_predicate_for(selector: str) -> TerminalPredicate:
@@ -306,13 +318,15 @@ def terminal_predicate_for(selector: str) -> TerminalPredicate:
         return is_any_secret_terminal
     if selector in ("cloud", "cloud-identity"):
         return is_cloud_identity
+    if selector == "cloud-admin":
+        return lambda n: n.node_type is NodeType.CLOUD_ADMIN
     if selector in ("any", "all"):
         return lambda n: (
             is_critical_terminal(n) or is_any_secret_terminal(n) or is_cloud_identity(n)
         )
     raise ValueError(
         f"unknown terminal selector {selector!r}; expected one of: "
-        "cluster-admin, node, secrets, cloud, any"
+        "cluster-admin, node, secrets, cloud, cloud-admin, any"
     )
 
 

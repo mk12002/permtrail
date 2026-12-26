@@ -33,7 +33,7 @@
   },
   "summary": {
     "postureScore": 59,
-    "postureFormula": "score = round(100 / (1 + penalty/100)), where penalty is the sum of: per critical-terminal path, 30 points at 1-2 hops, 18 at 3-4, 10 at 5+, scaled by confidence (HIGH 1.0 / MEDIUM 0.7 / LOW 0.4) and halved when the terminal is namespace-scoped; paths after the 5 highest-penalty ones count at 25%. Plus per finding: P0 10, P1 5, P2 2, P3 0.5. The curve saturates rather than clamping, so a comprehensively compromised cluster scores in the low teens rather than flat zero - which keeps the score useful for tracking whether remediation is working.",
+    "postureFormula": "score = round(100 / (1 + penalty/100)), where penalty is the sum of: per critical-terminal path, 30 points at 1-2 hops, 18 at 3-4, 10 at 5+, scaled by confidence (HIGH 1.0 / MEDIUM 0.7 / LOW 0.4) and halved when the terminal is less than the whole cluster; paths after the 5 highest-penalty ones count at 25%. Plus per finding: P0 10, P1 5, P2 2, P3 0.5. The curve saturates rather than clamping, so a comprehensively compromised cluster scores in the low teens rather than flat zero - which keeps the score useful for tracking whether remediation is working.",
     "findingCount": 5,
     "findingsByPriority": {
       "P0": 1,
@@ -700,7 +700,7 @@
       "id": "E12",
       "family": "escalation",
       "title": "Admission control write intercepts every API request",
-      "description": "A MutatingWebhookConfiguration is consulted on every matching write to the API server, and may rewrite the object; a MutatingAdmissionPolicy does the same from inside the API server. A subject that can create or modify one can read every Secret as it is written and inject changes into any resource, including RBAC. A ValidatingWebhookConfiguration can only read and reject, so on its own it is HIGH and leads to Secrets, not to cluster-admin.",
+      "description": "A MutatingWebhookConfiguration is consulted on every matching write to the API server, and may rewrite the object; a MutatingAdmissionPolicy does the same from inside the API server. A subject that can create or modify one can read every Secret as it is written and inject changes into any resource, including RBAC. A ValidatingWebhookConfiguration can only read and reject, so on its own it is HIGH and leads to the Secrets written from then on, not to cluster-admin.",
       "defaultSeverity": "CRITICAL",
       "defaultConfidence": "HIGH",
       "remediation": "Remove webhook-configuration write access from workload identities. Where a controller must manage its own webhook, narrow the rule with resourceNames to that one configuration.",
@@ -764,7 +764,27 @@
       "defaultSeverity": "HIGH",
       "defaultConfidence": "MEDIUM",
       "remediation": "Close the path to this ServiceAccount, or move the workload to a namespace where nobody else can create pods, exec, or mint tokens. Scope the cloud identity to the minimum it needs.",
-      "falsePositiveNote": "Permtrail sees the annotation, not the cloud side: the trust policy may not accept this account, and the identity may hold very little. EKS Pod Identity associations live in the AWS API and are not visible in manifests at all."
+      "falsePositiveNote": "Permtrail sees the annotation, not the cloud side: the trust policy may not accept this account, and the identity may hold very little. Give the Terraform files with --terraform to have both read, together with EKS Pod Identity associations, which manifests do not show."
+    },
+    {
+      "id": "C2",
+      "family": "boundary",
+      "title": "Cloud role trusts more than one repository or account",
+      "description": "The trust policy of an AWS role accepts identities far beyond the one it is for: any GitHub repository, any ServiceAccount in the cluster, or any AWS account. Whoever holds one of those can become the role. Only checked when Terraform is given.",
+      "defaultSeverity": "HIGH",
+      "defaultConfidence": "HIGH",
+      "remediation": "Name the exact subject in the trust policy: repo:ORG/REPO:environment:NAME for GitHub (with StringEquals), system:serviceaccount:NAMESPACE:NAME for a ServiceAccount, and the role ARN for another account.",
+      "falsePositiveNote": "Another condition in the policy, a permissions boundary or an organization policy may limit who gets in. A trust with a condition that Permtrail does not evaluate is reported with LOW confidence."
+    },
+    {
+      "id": "X2",
+      "family": "boundary",
+      "title": "Outsider reaches the cluster or the cloud through CI",
+      "description": "Somebody without any access to the project can take over a CI job, for example with a pull request, and that job can log in to a cloud role or to the cluster. Only checked when a Pipeward report is given.",
+      "defaultSeverity": "HIGH",
+      "defaultConfidence": "MEDIUM",
+      "remediation": "Fix the workflow first, because that is what lets the outsider in. Then limit what the job can reach: a role for one environment with required reviewers, and an account that can change only what this pipeline deploys.",
+      "falsePositiveNote": "The job comes from the Pipeward report and is as certain as that report. Which role or account the job uses is read from the workflow and the trust policy, or is what you stated with --deploy-account."
     },
     {
       "id": "P1",
