@@ -28,10 +28,29 @@ say()  { printf '\n\033[1m%s\033[0m\n' "$1"; }
 ok()   { pass=$((pass+1)); printf '  \033[32mPASS\033[0m  %-3s  %s\n' "$2" "$1"; }
 bad()  { fail=$((fail+1)); printf '  \033[31mFAIL\033[0m  exp %s got %s  %s\n' "$2" "$3" "$1"; }
 
+# The authorizer answers from a cache that follows `kubectl apply` with a short delay, so a
+# check may run before the cluster knows the new rule. Ask again for a few seconds. An answer
+# that is really wrong stays wrong and still fails.
+# settle <expected> <command...>   prints the last answer
+settle() {
+  local exp="$1" got="" try; shift
+  for try in 1 2 3 4 5 6 7 8 9 10; do
+    got="$("$@")"
+    [ "$got" = "$exp" ] && break
+    [ "$try" -lt 10 ] && sleep 1
+  done
+  printf '%s' "$got"
+}
+can_i()  { kubectl auth can-i "$@" 2>/dev/null || true; }
+listed() {  # <subject> <namespace|""> <resource>
+  if kubectl auth can-i --list --as="$1" ${2:+-n "$2"} 2>/dev/null \
+    | grep -E "(^|[, ])$3([, ]|$)" >/dev/null; then echo yes; else echo no; fi
+}
+
 # chk <desc> <expected yes|no> <kubectl auth can-i args...>
 chk() {
   local desc="$1" exp="$2"; shift 2
-  local got; got="$(kubectl auth can-i "$@" 2>/dev/null || true)"
+  local got; got="$(settle "$exp" can_i "$@")"
   [ "$got" = "$exp" ] && ok "$desc" "$got" || bad "$desc" "$exp" "$got"
 }
 
@@ -39,9 +58,8 @@ chk() {
 # Authoritative check for "create <resource>/<subresource>", which the plain
 # `kubectl auth can-i create x/y` form mis-reports; `--list` does not.
 chklist() {
-  local desc="$1" exp="$2" sa="$3" ns="$4" res="$5" got=no
-  kubectl auth can-i --list --as="$sa" ${ns:+-n "$ns"} 2>/dev/null \
-    | grep -qE "(^|[, ])$res([, ]|$)" && got=yes || true
+  local desc="$1" exp="$2" sa="$3" ns="$4" res="$5" got
+  got="$(settle "$exp" listed "$sa" "$ns" "$res")"
   [ "$got" = "$exp" ] && ok "$desc" "$got" || bad "$desc" "$exp" "$got"
 }
 
@@ -103,6 +121,7 @@ apply exec-into-pod;           chklist "exec-into-pod: ci allowed (role lives in
 
 say "Trap: a RoleBinding CANNOT grant a cluster-scoped resource (Permtrail reports no path)"
 reset; kubectl apply -f "$fix/conformance/rolebinding-to-cluster-resource/vulnerable.yaml" >/dev/null 2>&1 || true
+sleep 3  # the expected answer is "no", which is also the answer before the rule arrives
 chk "rolebinding-to-cluster-resource: correctly denied" no --as="$(SA app:ci)" create clusterrolebindings
 
 printf '\n\033[1mTOTAL  %d passed, %d failed\033[0m\n' "$pass" "$fail"
