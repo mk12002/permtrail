@@ -40,7 +40,7 @@ from permtrail.parsers.loader import parse_yaml_text
 from permtrail.parsers.pipeline import CIJob
 from permtrail.parsers.rbac import MASTERS_GROUP, ServiceAccountDef
 from permtrail.rules import catalog
-from permtrail.rules.context import AnalysisContext
+from permtrail.rules.context import AnalysisContext, CloudLink
 
 AWS_ROLE = "AWS IAM role"
 
@@ -68,17 +68,6 @@ class ExternalInput:
     repository: str = ""
     #: ``namespace/name`` of the accounts a pipeline deploys with.
     deploy_accounts: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
-class CloudLink:
-    """A ServiceAccount that becomes a cloud identity."""
-
-    node: NodeRef
-    justification: str
-    confidence: Confidence
-    evidence: Evidence
-    role: CloudRole | None = None
 
 
 class External:

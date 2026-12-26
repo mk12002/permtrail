@@ -8,10 +8,10 @@ findings to it; they never re-parse and never reach outside it.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
 
 from permtrail.core.graph import PrivilegeGraph
-from permtrail.core.models import Edge, Finding, NodeRef
+from permtrail.core.models import Confidence, Edge, Evidence, Finding, NodeRef
+from permtrail.parsers.cloud import CloudRole
 from permtrail.parsers.exposure import Exposure
 from permtrail.parsers.loader import LoadedDocument
 from permtrail.parsers.network import (
@@ -21,9 +21,6 @@ from permtrail.parsers.network import (
 )
 from permtrail.parsers.rbac import Grant, RBACIndex, SubjectRef
 from permtrail.parsers.workloads import WorkloadDef
-
-if TYPE_CHECKING:
-    from permtrail.rules.external import CloudLink
 
 
 @dataclass(frozen=True)
@@ -56,6 +53,17 @@ def _about_system_subject(finding: Finding) -> bool:
     return SubjectRef(
         finding.resource_kind, finding.resource_name, finding.resource_namespace
     ).is_system
+
+
+@dataclass(frozen=True)
+class CloudLink:
+    """A ServiceAccount that becomes a cloud identity."""
+
+    node: NodeRef
+    justification: str
+    confidence: Confidence
+    evidence: Evidence
+    role: CloudRole | None = None
 
 
 @dataclass

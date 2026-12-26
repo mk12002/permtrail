@@ -846,12 +846,18 @@ def test_who_administers_the_account(tmp_path: Path, more: str, admin: bool) -> 
 @pytest.mark.parametrize(
     "attachment",
     [
-        'resource "aws_iam_role_policy_attachment" "a" {\n role = aws_iam_role.ci.name\n'
-        ' policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"\n}',
-        'resource "aws_iam_role_policy_attachments_exclusive" "a" {\n role_name = "ci"\n'
-        ' policy_arns = ["arn:aws:iam::aws:policy/AdministratorAccess"]\n}',
-        'resource "aws_iam_policy_attachment" "a" {\n roles = ["ci"]\n'
-        ' policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"\n}',
+        (
+            'resource "aws_iam_role_policy_attachment" "a" {\n role = aws_iam_role.ci.name\n'
+            ' policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"\n}'
+        ),
+        (
+            'resource "aws_iam_role_policy_attachments_exclusive" "a" {\n role_name = "ci"\n'
+            ' policy_arns = ["arn:aws:iam::aws:policy/AdministratorAccess"]\n}'
+        ),
+        (
+            'resource "aws_iam_policy_attachment" "a" {\n roles = ["ci"]\n'
+            ' policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"\n}'
+        ),
     ],
 )
 def test_every_way_to_attach_a_policy(tmp_path: Path, attachment: str) -> None:

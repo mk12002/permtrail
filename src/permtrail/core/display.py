@@ -11,7 +11,17 @@ import re
 from typing import Any, TextIO
 
 # Tab and line feed stay. The colours are the ones the command line itself uses.
-_ACTS = re.compile("(\x1b\\[(?:0|1|2|3[1-6])m)|[\x00-\x08\x0b-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+_CONTROLS = "".join(
+    chr(code)
+    for code in (
+        *(c for c in range(0x20) if chr(c) not in "\t\n"),
+        *range(0x7F, 0xA0),
+        *(0x200E, 0x200F),
+        *range(0x202A, 0x202F),
+        *range(0x2066, 0x206A),
+    )
+)
+_ACTS = re.compile(rf"(\x1b\[(?:0|1|2|3[1-6])m)|[{_CONTROLS}]")
 _COMMAND = re.compile(
     r"(?mi)^([ \t]*):(?=:(?:error|warning|notice|debug|(?:end)?group|add-mask|add-path|set-env"
     r"|set-output|save-state|stop-commands|echo|(?:add|remove)-matcher)\b)"

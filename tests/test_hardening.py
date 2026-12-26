@@ -370,8 +370,6 @@ def test_package_imports_nothing_that_opens_a_socket():
 
 
 def _hostile_name_manifest(folder):  # noqa: ANN001, ANN202
-    import json
-
     name = json.dumps("x\x1b[2J\x1b]0;t\x07\u202e\n::error::fake\n##vso[task.x]y")
     (folder / "k.yaml").write_text(
         "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\n"
