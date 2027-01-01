@@ -10,14 +10,14 @@
 # Mount your manifests read-only at /work and pass any `permtrail` command.
 
 # ---- build stage: produce a wheel so the runtime image carries no build tools -
-FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS build
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS build
 WORKDIR /src
 COPY . .
 RUN pip install --no-cache-dir build \
  && python -m build --wheel --outdir /dist
 
 # ---- runtime stage: just Python + the wheel + its one dependency --------------
-FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS runtime
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS runtime
 
 LABEL org.opencontainers.image.source="https://github.com/mk12002/permtrail"
 
